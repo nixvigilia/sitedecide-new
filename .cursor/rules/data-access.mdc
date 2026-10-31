@@ -1,0 +1,50 @@
+---
+description: Prisma and Supabase queries must live in a single source of truth
+alwaysApply: true
+---
+
+# Data Access — Single Source of Truth
+
+All Prisma and Supabase **database** queries belong in `lib/data/`, one file per domain (e.g. `lib/data/user.ts`). Do not scatter raw queries across actions, pages, components, or route handlers.
+
+## Layer responsibilities
+
+| Layer | Allowed | Forbidden |
+|-------|---------|-----------|
+| `lib/prisma.ts`, `lib/supabase/*` | Client factories/singletons only | Business queries |
+| `lib/data/<domain>.ts` | All `prisma.*` and `supabase.from()` calls | `"use server"`, UI logic |
+| `app/actions/` | Validation, auth orchestration, calling `lib/data` | Inline `prisma.*` / `.from()` |
+| Client components | Call Server Actions | Any DB client import |
+
+Supabase **Auth** calls (`auth.signUp`, `auth.getUser`, etc.) may stay in actions when they are part of an auth flow; still extract reusable reads/writes to `lib/data/`.
+
+## Rules
+
+1. **One query, one function** — e.g. `findUserByUsername` is defined once and imported everywhere it is needed.
+2. **No duplicate queries** — before adding a query, search `lib/data/`; extend an existing function instead of copying a `findUnique`/`select`.
+3. **Name by intent** — verb + entity (`findUserByUsername`, `updateUserProfile`), not raw ORM shape.
+4. **Export inferred types** from the data module when callers need them.
+
+## Examples
+
+```ts
+// ❌ BAD — query duplicated in an action
+const existing = await prisma.user.findUnique({
+  where: { username },
+  select: { id: true },
+});
+
+// ✅ GOOD — lib/data/user.ts
+export async function findUserByUsername(username: string) {
+  return prisma.user.findUnique({
+    where: { username },
+    select: { id: true },
+  });
+}
+
+// app/actions/signup.ts
+import { findUserByUsername } from "@/lib/data/user";
+const existing = await findUserByUsername(trimmed);
+```
+
+When adding a new domain, create `lib/data/<domain>.ts` before writing queries in an action or page.

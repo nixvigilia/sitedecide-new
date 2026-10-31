@@ -1,0 +1,102 @@
+---
+description: Split database ownership between Prisma schema migrations and Supabase platform migrations
+alwaysApply: true
+---
+
+# Database Ownership — Prisma vs Supabase
+
+One Supabase-hosted PostgreSQL database, with two independent migration tracks. Never define or manage the same database object in both.
+
+**For any database or migration work, read `docs/database-migrations.md` before making changes.**
+
+## Ownership
+
+| Owner        | Owns                                                                                                             | Path                                          |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Prisma       | Tables, columns, foreign keys, relations, enums, ordinary indexes, and unique constraints                        | `prisma/schema.prisma` → `prisma/migrations/` |
+| Supabase SQL | RLS, policies, functions, triggers, grants, Storage, extensions, and specialized indexes Prisma cannot represent | `supabase/migrations/`                        |
+
+The canonical Supabase migration path is:
+
+```text
+supabase/migrations/
+```
+
+Do not create or mix alternate Supabase migration directories.
+
+## Migration order
+
+1. Apply Prisma schema migrations first.
+2. Apply Supabase platform migrations second.
+3. Deploy application code that depends on the new database changes only after both succeed.
+
+Development:
+
+```bash
+pnpm db:migrate
+pnpm db:supabase:sync
+```
+
+Staging and production:
+
+```bash
+pnpm db:deploy
+supabase db push
+```
+
+Local reset:
+
+```bash
+pnpm db:reset
+```
+
+Never run bare:
+
+```bash
+supabase db reset
+```
+
+After a Prisma-only reset, run:
+
+```bash
+pnpm db:supabase:sync
+```
+
+## Hard rules
+
+1. **No duplicated DDL**
+   Not even `CREATE TABLE IF NOT EXISTS`. Every database object must have one owner.
+
+2. **Inspect before creating**
+   Before adding a migration, search:
+
+   - `prisma/schema.prisma`
+   - `prisma/migrations/`
+   - `supabase/migrations/`
+
+   Do not recreate an existing table, column, enum, constraint, index, function, trigger, or policy.
+
+3. **Applied migrations are immutable**
+   Never edit, delete, rename, or reorder an applied migration. Add a new corrective migration instead.
+
+4. **Supabase `ALTER TABLE` is platform-only**
+   Allowed for RLS and trigger behavior. Do not use Supabase SQL to add or modify Prisma-owned columns, foreign keys, relations, types, ordinary indexes, or constraints.
+
+5. **Prisma authorization is not RLS**
+   Assume the Prisma connection may bypass RLS. Enforce tenant, clinic, organization, and branch boundaries in server-side application queries.
+
+6. **Never expose privileged credentials**
+   Never expose `DATABASE_URL`, database passwords, migration credentials, or Supabase service-role keys to browser code.
+
+7. **Do not change migration strategy silently**
+   Do not switch to:
+
+   - Supabase-only schema ownership
+   - Prisma-managed RLS or Storage
+   - `prisma db push` for production
+   - routine `supabase db pull` for schema generation
+   - direct production DDL
+   - application-startup schema creation
+
+8. **Use the detailed playbook**
+   For migration repair, resets, baselines, RLS design, specialized indexes, functions, triggers, or deployment troubleshooting, follow `docs/database-migrations.md`.
