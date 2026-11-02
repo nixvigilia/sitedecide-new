@@ -27,69 +27,60 @@ const structuredData = {
 export default function Home() {
   return (
     <>
-      <header className="fixed top-0 left-0 right-0 z-50 bg-surface-canvas/90 backdrop-blur-md border-b border-border-subtle">
-        <div className="h-16 w-full max-w-7xl mx-auto px-margin-desktop flex items-center justify-between gap-space-lg">
-          <div className="inline-flex items-center gap-space-xs">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-md border-b border-primary/6 shadow-level-1">
+        <div className="h-16 w-full max-w-7xl mx-auto px-6 flex items-center justify-between">
+          <div className="flex items-center gap-3">
             <Image
-              alt=""
-              className="h-8 w-8 shrink-0 rounded-lg"
+              alt="SiteDecide Logo"
+              className="h-8 w-auto object-contain"
               height={32}
               priority
               src="/sitedecide-logo.png"
               width={32}
             />
-            <span className="font-headline-sm text-headline-sm text-text-primary tracking-tight font-semibold drop-shadow-[0_0_8px_rgba(0,229,255,0.2)]">
+            <span className="font-headline-sm text-lg font-bold text-primary tracking-tight">
               SiteDecide
             </span>
           </div>
-          <StatusPill label="Under Development" />
+          <StatusPill label="In Active Development" />
         </div>
       </header>
 
-      <main className="w-full pt-16 bg-surface-canvas min-h-[calc(100vh-16rem)]">
+      <main className="w-full pt-16 bg-white min-h-[calc(100vh-14rem)]">
         <script
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
           type="application/ld+json"
         />
-        <div className="relative min-h-[calc(100vh-8rem)] flex items-center justify-center py-space-3xl px-margin-desktop overflow-hidden">
-          <div
-            className="absolute inset-0 pointer-events-none opacity-25"
-            style={{
-              backgroundImage:
-                "radial-gradient(circle at 1px 1px, #38bdf8 1px, transparent 0)",
-              backgroundSize: "28px 28px",
-            }}
-          />
-          <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-primary-container/10 blur-[100px] pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-secondary-container/10 blur-[100px] pointer-events-none" />
+        <div className="relative min-h-[calc(100vh-8rem)] flex items-center justify-center py-16 px-4 sm:px-6 overflow-hidden bg-gradient-to-b from-surface-container-low via-white to-white">
+          <div className="absolute top-0 inset-x-0 h-96 bg-[radial-gradient(#c6e7ff_1px,transparent_1px)] [background-size:24px_24px] opacity-50 pointer-events-none" />
+          <div className="absolute -top-16 -right-16 w-80 h-80 rounded-full bg-secondary-fixed/70 blur-3xl pointer-events-none" />
+          <div className="absolute top-48 -left-16 w-80 h-80 rounded-full bg-tertiary-fixed/50 blur-3xl pointer-events-none" />
 
-          <div className="relative w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-space-xl">
-            <div className="inline-flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-[#111927] border border-[#222F46] shadow-sm">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-              </span>
-              <span className="font-data-mono-sm text-data-mono-sm text-cyan-300 font-medium tracking-tight">
-                Coming Soon • Platform Under Development
+          <div className="relative w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-8">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-secondary-fixed/80 border border-secondary/15 shadow-level-1">
+              <span className="h-2 w-2 rounded-full bg-sky animate-pulse" />
+              <span className="text-xs font-semibold text-on-secondary-container tracking-wide">
+                Coming Soon • Crafting a simpler way to pick your business spot
               </span>
             </div>
 
-            <div className="flex flex-col gap-space-sm items-center">
-              <span className="font-data-mono-sm text-data-mono-sm uppercase tracking-widest text-[#00E5FF] font-semibold drop-shadow-[0_0_12px_rgba(0,229,255,0.4)]">
+            <div className="flex flex-col gap-3 items-center max-w-2xl">
+              <span className="text-xs uppercase tracking-widest font-bold text-sky">
                 Find Your Perfect Business Location
               </span>
-              <h1 className="font-headline-xl text-headline-xl text-[#F8FAFC] tracking-tight font-bold max-w-2xl">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-headline-xl font-bold text-primary tracking-tight leading-tight">
                 We&apos;re Building Something Better.
               </h1>
-              <p className="font-body-lg text-body-lg text-text-secondary max-w-2xl leading-relaxed pt-space-xs">
-                SiteDecide is currently under development. We are engineering a
-                next-generation platform for rigorous spatial decision-making.
+              <p className="text-base sm:text-lg text-slate leading-relaxed max-w-xl">
+                Opening a café, retail shop, or studio? SiteDecide gives
+                entrepreneurs clear, friendly neighborhood insights so you can
+                pick your dream commercial location with confidence.
               </p>
             </div>
 
             <GeospatialPreviewCard />
 
-            <p className="font-body-md text-body-md text-text-secondary max-w-xl leading-relaxed">
+            <p className="text-sm text-slate max-w-xl leading-relaxed">
               SiteDecide is a business location intelligence platform designed
               to help entrepreneurs and businesses evaluate potential commercial
               locations using geographic data, interactive maps, location
@@ -101,11 +92,11 @@ export default function Home() {
         </div>
       </main>
 
-      <footer className="w-full bg-[#0A0E17] border-t border-border-subtle">
-        <div className="max-w-7xl mx-auto px-margin-desktop py-space-xl flex flex-col sm:flex-row items-center justify-between gap-space-md font-body-sm text-body-sm text-text-muted">
+      <footer className="w-full bg-white border-t border-primary/6">
+        <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate">
           <p>© SiteDecide. All rights reserved.</p>
           <a
-            className="font-data-mono-sm text-data-mono-sm text-secondary hover:text-primary-container transition-colors"
+            className="font-medium text-primary/80 hover:text-sky transition-colors"
             href="https://sitedecide.com/"
           >
             https://sitedecide.com/
