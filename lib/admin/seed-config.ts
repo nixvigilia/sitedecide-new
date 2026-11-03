@@ -5,9 +5,14 @@ export type SeedAdminCredentials = {
 
 const MIN_PASSWORD_LENGTH = 8;
 
+type SeedAdminEnv = {
+  SEED_ADMIN_EMAIL?: string;
+  SEED_ADMIN_PASSWORD?: string;
+};
+
 /** Reads SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD from the environment. */
 export function readSeedAdminCredentials(
-  env: Pick<NodeJS.ProcessEnv, "SEED_ADMIN_EMAIL" | "SEED_ADMIN_PASSWORD"> = process.env,
+  env: SeedAdminEnv = process.env,
 ): SeedAdminCredentials | null {
   const email = env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = env.SEED_ADMIN_PASSWORD ?? "";
