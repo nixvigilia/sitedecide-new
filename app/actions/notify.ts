@@ -1,6 +1,7 @@
 "use server";
 
 import { sendLaunchSignupNotification } from "@/lib/email/send-launch-signup-notification";
+import { recordApp } from "@/lib/logging/record";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,7 +22,12 @@ export async function submitLaunchNotify(
     await sendLaunchSignupNotification(trimmed);
     return { ok: true };
   } catch (err) {
-    console.error("Launch notify signup failed:", err);
+    await recordApp({
+      level: "error",
+      service: "resend",
+      error: err,
+      metadata: { operation: "launch_notify" },
+    });
     return {
       ok: false,
       error: "Could not submit right now. Please try again in a moment.",

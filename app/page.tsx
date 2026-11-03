@@ -2,6 +2,7 @@ import { GeospatialPreviewCard } from "@/components/landing/geospatial-preview-c
 import { NotifyForm } from "@/components/landing/notify-form";
 import { StatusPill } from "@/components/landing/status-pill";
 import Image from "next/image";
+import Link from "next/link";
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -95,12 +96,20 @@ export default function Home() {
       <footer className="w-full bg-white border-t border-primary/6">
         <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate">
           <p>© SiteDecide. All rights reserved.</p>
-          <a
-            className="font-medium text-primary/80 hover:text-sky transition-colors"
-            href="https://sitedecide.com/"
-          >
-            https://sitedecide.com/
-          </a>
+          <nav className="flex items-center gap-4">
+            <Link
+              className="font-medium text-primary/80 hover:text-sky transition-colors"
+              href="/terms"
+            >
+              Terms of Use
+            </Link>
+            <Link
+              className="font-medium text-primary/80 hover:text-sky transition-colors"
+              href="/privacy"
+            >
+              Privacy Policy
+            </Link>
+          </nav>
         </div>
       </footer>
     </>

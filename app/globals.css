@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@source "../node_modules/streamdown/dist/*.js";
+
 @layer base {
   html,
   body {
@@ -76,6 +78,24 @@
   --color-sage: #5b8e7d;
   --color-sage-strong: #3e6659;
   --color-sky: #4b90b8;
+
+  /* shadcn/ui semantic aliases, mapped onto the DESIGN.md palette above */
+  --color-foreground: #0d1c2e;
+  --color-primary-foreground: #ffffff;
+  --color-secondary-foreground: #ffffff;
+  --color-muted: #eff4ff;
+  --color-muted-foreground: #45464e;
+  --color-accent: #e6eeff;
+  --color-accent-foreground: #1e2b4d;
+  --color-destructive: #ba1a1a;
+  --color-destructive-foreground: #ffffff;
+  --color-card: #ffffff;
+  --color-card-foreground: #0d1c2e;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #0d1c2e;
+  --color-border: #c6c6cf;
+  --color-input: #c6c6cf;
+  --color-ring: #4b90b8;
 
   --radius-sm: 0.25rem;
   --radius-DEFAULT: 0.5rem;
@@ -166,5 +186,12 @@
     font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
     font-size: 1em;
     line-height: 1;
+  }
+
+  .sitedecide-map .mapboxgl-ctrl-logo,
+  .sitedecide-map .mapboxgl-ctrl-attrib,
+  .sitedecide-map .mapboxgl-ctrl-bottom-left,
+  .sitedecide-map .mapboxgl-ctrl-bottom-right {
+    display: none;
   }
 }
