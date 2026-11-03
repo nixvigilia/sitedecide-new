@@ -11,11 +11,11 @@ type SeedAdminEnv = {
 };
 
 /** Reads SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD from the environment. */
-export function readSeedAdminCredentials(
-  env: SeedAdminEnv = process.env,
-): SeedAdminCredentials | null {
-  const email = env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
-  const password = env.SEED_ADMIN_PASSWORD ?? "";
+export function readSeedAdminCredentials(env?: SeedAdminEnv): SeedAdminCredentials | null {
+  const email = (env?.SEED_ADMIN_EMAIL ?? process.env.SEED_ADMIN_EMAIL)
+    ?.trim()
+    .toLowerCase();
+  const password = env?.SEED_ADMIN_PASSWORD ?? process.env.SEED_ADMIN_PASSWORD ?? "";
   if (!email || password.length < MIN_PASSWORD_LENGTH) return null;
   return { email, password };
 }
