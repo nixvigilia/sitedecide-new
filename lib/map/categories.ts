@@ -18,6 +18,7 @@ export const BUSINESS_CATEGORIES = [
   { id: "dentist", label: "Dentist" },
   { id: "hospital", label: "Clinic / hospital" },
   { id: "veterinary", label: "Veterinary" },
+  { id: "laundry", label: "Laundry shop" },
   { id: "hotel", label: "Hotel" },
   { id: "clothing", label: "Clothing store" },
   { id: "bookstore", label: "Bookstore" },

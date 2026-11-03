@@ -2,6 +2,8 @@ import "server-only";
 
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { parseSiteAssessment, type SiteAssessment } from "@/lib/assessment/schema";
+import { summarizeAssessment } from "@/lib/assessment/status";
 
 const analysisSummarySelect = {
   id: true,
@@ -15,12 +17,16 @@ const analysisSummarySelect = {
 } as const;
 
 export async function findAnalysesByUserId(userId: string, limit = 50) {
-  return prisma.analysis.findMany({
+  const rows = await prisma.analysis.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
     take: limit,
-    select: analysisSummarySelect,
+    select: { ...analysisSummarySelect, assessment: true },
   });
+  return rows.map(({ assessment, ...row }) => ({
+    ...row,
+    assessmentStatus: summarizeAssessment(parseSiteAssessment(assessment)),
+  }));
 }
 
 export type AnalysisSummary = Awaited<
@@ -30,7 +36,7 @@ export type AnalysisSummary = Awaited<
 export async function findAnalysisForUser(analysisId: string, userId: string) {
   return prisma.analysis.findFirst({
     where: { id: analysisId, userId },
-    select: { ...analysisSummarySelect, mapState: true, updatedAt: true },
+    select: { ...analysisSummarySelect, mapState: true, assessment: true, updatedAt: true },
   });
 }
 
@@ -43,11 +49,13 @@ export async function createAnalysis(input: {
   latitude: number;
   longitude: number;
   mapState: Prisma.InputJsonValue | null;
+  assessment: SiteAssessment | null;
 }) {
   return prisma.analysis.create({
     data: {
       ...input,
       mapState: input.mapState ?? undefined,
+      assessment: input.assessment ?? undefined,
     },
     select: { id: true, title: true },
   });

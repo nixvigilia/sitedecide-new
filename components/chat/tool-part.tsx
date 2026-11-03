@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { AssessmentView } from "@/components/assessment/assessment-view";
 import { ChartToolResult } from "@/components/charts/chart-tool-result";
 
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
@@ -17,6 +18,7 @@ export function isToolPart(part: Part): part is ToolPart {
 }
 
 const TOOL_LABELS: Record<ToolPart["type"], { icon: string; running: string }> = {
+  "tool-assessSite": { icon: "fact_check", running: "Assessing the site" },
   "tool-geocodePlace": { icon: "location_on", running: "Looking up the location" },
   "tool-findNearbyPlaces": { icon: "storefront", running: "Scanning nearby places" },
   "tool-showChart": { icon: "bar_chart", running: "Preparing the chart" },
@@ -51,6 +53,8 @@ export function ToolPartView({ part, onShowMap }: ToolPartViewProps) {
   }
 
   switch (part.type) {
+    case "tool-assessSite":
+      return <AssessmentView assessment={part.output} onShowMap={onShowMap} />;
     case "tool-geocodePlace": {
       const [first, ...rest] = part.output.results;
       if (!first) {

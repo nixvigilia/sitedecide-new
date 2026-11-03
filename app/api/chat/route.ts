@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { buildLocationAdviserInstructions } from "@/lib/ai/agents/location-adviser";
+import { latestAssessment } from "@/lib/assessment/from-messages";
 import { titleWriterInstructions } from "@/lib/ai/agents/title-writer";
 import { getChatModel } from "@/lib/ai/models";
 import { createSiteDecideTools } from "@/lib/ai/tools";
@@ -146,7 +147,17 @@ export async function POST(request: Request) {
   const persistedMap = parseChatMapState(existingChat?.mapState);
   const mapView =
     clientMapView != null ? clientMapView : persistedMap ?? latestMapView(previousMessages as SiteDecideUIMessage[]);
-  const tools = createSiteDecideTools({ userId: user.id, chatId, lockedMap: mapView });
+  const activeBusinessCategory = businessCategory ?? existingChat?.businessCategoryId ?? null;
+  const lockedSite = mapView?.markers.find((marker) => marker.kind === "site") ?? null;
+  const tools = createSiteDecideTools({
+    userId: user.id,
+    chatId,
+    lockedMap: mapView,
+    businessCategoryId: activeBusinessCategory,
+    previousAssessment: lockedSite
+      ? latestAssessment(previousMessages as SiteDecideUIMessage[], lockedSite)
+      : null,
+  });
   let messages: SiteDecideUIMessage[];
   try {
     messages = await validateUIMessages<SiteDecideUIMessage>({
@@ -171,7 +182,7 @@ export async function POST(request: Request) {
 
   await saveChatMessages(chatId, [message]);
 
-  const instructions = buildLocationAdviserInstructions(mapView, businessCategory);
+  const instructions = buildLocationAdviserInstructions(mapView, activeBusinessCategory);
 
   const result = streamText({
     model: getChatModel(),

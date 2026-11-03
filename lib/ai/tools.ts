@@ -14,10 +14,27 @@ import { findProfileSearchCountryCode } from "@/lib/data/user";
 import { recordAudit } from "@/lib/logging/record";
 import { normalizeCountryCode } from "@/lib/map/countries";
 import { chartSpecSchema } from "@/lib/charts/schema";
-import { coordinatesSchema, mapViewSchema, overlayOnLockedSite, type MapView } from "@/lib/map/schema";
-import { geocodePlace, searchCategoryNear } from "@/lib/mapbox/search";
+import {
+  coordinatesSchema,
+  isochroneProfileSchema,
+  mapViewSchema,
+  overlayOnLockedSite,
+  type MapView,
+} from "@/lib/map/schema";
+import { geocodePlace } from "@/lib/mapbox/search";
+import { getPoiProvider } from "@/lib/poi/provider";
+import { computeSiteAssessment } from "@/lib/assessment/engine";
+import { isSameSite } from "@/lib/assessment/from-messages";
+import type { SiteAssessment } from "@/lib/assessment/schema";
 
-type ToolContext = { userId: string; chatId: string; lockedMap: MapView | null };
+type ToolContext = {
+  userId: string;
+  chatId: string;
+  lockedMap: MapView | null;
+  businessCategoryId: string | null;
+  /** Latest assessment of the locked site from earlier turns, attached on save. */
+  previousAssessment: SiteAssessment | null;
+};
 
 const countrySchema = z
   .string()
@@ -37,8 +54,46 @@ const categorySchema = z
   .regex(/^[a-z0-9_-]+$/)
   .describe("Mapbox category id, e.g. cafe, restaurant, gym, grocery.");
 
-export function createSiteDecideTools({ userId, chatId, lockedMap }: ToolContext) {
+export function createSiteDecideTools({
+  userId,
+  chatId,
+  lockedMap,
+  businessCategoryId,
+  previousAssessment,
+}: ToolContext) {
+  const lockedSite = lockedMap?.markers.find((marker) => marker.kind === "site") ?? null;
+  let currentAssessment = previousAssessment;
+
   const tools = {
+    assessSite: tool({
+      description:
+        "Score the locked site for the user's business type: competition, accessibility, nearby amenities, and which dimensions lack data. Uses the locked site only. Call once before answering a guided analysis or a question about whether the site fits.",
+      inputSchema: z.object({
+        travelProfiles: z
+          .array(isochroneProfileSchema)
+          .min(1)
+          .max(3)
+          .default(["walking", "driving"])
+          .describe("Travel modes to measure with a 10-minute area. Defaults to walking and driving."),
+      }),
+      execute: async ({ travelProfiles }) =>
+        runToolSafely("assessSite", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          const assessment = await computeSiteAssessment({
+            site: {
+              label: lockedSite.label,
+              latitude: lockedSite.latitude,
+              longitude: lockedSite.longitude,
+            },
+            businessCategoryId,
+            travelProfiles,
+            actorId: userId,
+          });
+          currentAssessment = assessment;
+          return assessment;
+        }),
+    }),
+
     geocodePlace: tool({
       description:
         "Look up a named place the user asks about. Do not use the result to move or replace the locked site pin.",
@@ -72,11 +127,14 @@ export function createSiteDecideTools({ userId, chatId, lockedMap }: ToolContext
         limit: z.number().int().min(1).max(25).default(15),
       }),
       execute: async ({ latitude, longitude, category, limit }) =>
-        runToolSafely("findNearbyPlaces", async () => ({
-          center: { latitude, longitude },
-          category,
-          places: await searchCategoryNear(category, { latitude, longitude }, limit),
-        })),
+        runToolSafely("findNearbyPlaces", async () => {
+          const result = await getPoiProvider().searchCategory(category, { latitude, longitude }, limit);
+          return {
+            center: { latitude, longitude },
+            category,
+            places: result.places,
+          };
+        }),
     }),
 
     showChart: tool({
@@ -127,6 +185,10 @@ export function createSiteDecideTools({ userId, chatId, lockedMap }: ToolContext
           if (!chat) {
             throw new Error("Chat is not available for this user.");
           }
+          const assessment =
+            currentAssessment && isSameSite(currentAssessment.site, { latitude, longitude })
+              ? currentAssessment
+              : null;
           const analysis = await createAnalysis({
             userId,
             chatId,
@@ -136,6 +198,7 @@ export function createSiteDecideTools({ userId, chatId, lockedMap }: ToolContext
             latitude,
             longitude,
             mapState: mapView ?? null,
+            assessment,
           });
           await recordAudit({
             action: "analysis.created",

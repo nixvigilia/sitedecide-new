@@ -188,6 +188,19 @@
     line-height: 1;
   }
 
+  @media print {
+    @page {
+      margin: 16mm;
+    }
+
+    html,
+    body {
+      height: auto;
+      overflow: visible;
+      background: white;
+    }
+  }
+
   .sitedecide-map .mapboxgl-ctrl-logo,
   .sitedecide-map .mapboxgl-ctrl-attrib,
   .sitedecide-map .mapboxgl-ctrl-bottom-left,

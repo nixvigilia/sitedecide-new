@@ -1,3 +1,4 @@
+import { directCompetitorIds } from "@/lib/assessment/templates";
 import { findBusinessCategory } from "@/lib/map/categories";
 import { isochroneProfileLabel, type MapView } from "@/lib/map/schema";
 
@@ -10,7 +11,7 @@ export function formatMapContext(view: MapView, businessCategoryId?: string | nu
     view.title ? `Title: ${oneLine(view.title)}` : null,
     site ? `Site: ${oneLine(site.label)}` : null,
     business
-      ? `Business: ${business.label} (Mapbox category id ${business.id}). Use this id with findNearbyPlaces for competitors.`
+      ? `Business: ${business.label}. Direct competitor category ids: ${directCompetitorIds(business.id).join(", ")}. Use these ids with findNearbyPlaces for competitors.`
       : null,
     `Center: ${view.center.latitude}, ${view.center.longitude} at zoom ${view.zoom}`,
     view.isochrone ? `Reachability: ${formatIsochrone(view)}` : null,

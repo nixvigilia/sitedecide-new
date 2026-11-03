@@ -1,4 +1,5 @@
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
+import { assessmentMapView } from "@/lib/assessment/map-view";
 import type { MapView } from "@/lib/map/schema";
 
 /** The most recent map-worthy tool result in the conversation, if any. */
@@ -12,6 +13,8 @@ export function latestMapView(messages: SiteDecideUIMessage[]): MapView | null {
       switch (part.type) {
         case "tool-showOnMap":
           return part.output;
+        case "tool-assessSite":
+          return assessmentMapView(part.output);
         case "tool-saveAnalysis":
           continue;
         case "tool-findNearbyPlaces": {

@@ -40,16 +40,16 @@ enum AppLogLevel {
 /// One row per Supabase Auth user. `id` equals `auth.users.id`; rows are
 /// created and removed by the auth trigger in supabase/migrations.
 model Profile {
-  id        String   @id @db.Uuid
-  email     String?
-  fullName  String?  @map("full_name")
-  avatarUrl String?  @map("avatar_url")
+  id                String   @id @db.Uuid
+  email             String?
+  fullName          String?  @map("full_name")
+  avatarUrl         String?  @map("avatar_url")
   /// ISO 3166-1 alpha-2; narrows Mapbox place search when set.
-  searchCountryCode String? @map("search_country_code") @db.Char(2)
+  searchCountryCode String?  @map("search_country_code") @db.Char(2)
   /// Set only through the admin grant transaction or the documented SQL bootstrap.
-  isAdmin   Boolean  @default(false) @map("is_admin")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isAdmin           Boolean  @default(false) @map("is_admin")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   chats    Chat[]
   analyses Analysis[]
@@ -58,16 +58,16 @@ model Profile {
 }
 
 model Chat {
-  id         String         @id @default(uuid()) @db.Uuid
-  userId     String         @map("user_id") @db.Uuid
-  title      String
-  visibility ChatVisibility @default(private)
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @map("user_id") @db.Uuid
+  title              String
+  visibility         ChatVisibility @default(private)
   /// Locked map session: site pin, overlays, isochrone. Owned by the user, not the model.
-  mapState   Json?          @map("map_state")
+  mapState           Json?          @map("map_state")
   /// Mapbox Search category id for competitor scans (e.g. cafe, office).
-  businessCategoryId String? @map("business_category_id")
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  businessCategoryId String?        @map("business_category_id")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user     Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages Message[]
@@ -110,17 +110,20 @@ model Vote {
 /// A saved location analysis. The PostGIS geography index over
 /// (longitude, latitude) is owned by supabase/migrations.
 model Analysis {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  chatId    String?  @map("chat_id") @db.Uuid
-  title     String
-  summary   String?
-  placeName String?  @map("place_name")
-  latitude  Float
-  longitude Float
-  mapState  Json?    @map("map_state")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  chatId     String?  @map("chat_id") @db.Uuid
+  title      String
+  summary    String?
+  placeName  String?  @map("place_name")
+  latitude   Float
+  longitude  Float
+  mapState   Json?    @map("map_state")
+  /// Structured site assessment (lib/assessment/schema.ts): methodology version,
+  /// dimension scores, metrics, provenance, and findings. Computed server-side.
+  assessment Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
   chat Chat?   @relation(fields: [chatId], references: [id], onDelete: SetNull)

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { findBusinessCategory } from "@/lib/map/categories";
+import { guidedPrompts } from "@/lib/assessment/templates";
 
 export function EmptyState({
   ready,
@@ -15,14 +15,7 @@ export function EmptyState({
   onPick: (text: string) => void;
   setup?: ReactNode;
 }) {
-  const business = findBusinessCategory(businessCategory);
-  const kind = business?.label.toLowerCase() ?? "this business";
-  const suggestions = [
-    "Who can reach this site in an 8 minute drive?",
-    `What nearby ${kind} competitors should I know about?`,
-    `Does this site fit a ${kind}?`,
-    "What have I already analysed near this site?",
-  ];
+  const prompts = guidedPrompts(businessCategory);
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-5 px-4 py-8 text-center sm:py-12">
@@ -41,17 +34,26 @@ export function EmptyState({
         </div>
       ) : null}
       {ready ? (
-        <div className="grid w-full gap-2 sm:grid-cols-2">
-          {suggestions.map((suggestion) => (
-            <button
-              className="rounded-xl border border-primary/8 bg-white p-3 text-left text-sm text-primary shadow-level-1 transition-colors hover:border-sky/40 hover:bg-surface-container-low"
-              key={suggestion}
-              onClick={() => onPick(suggestion)}
-              type="button"
-            >
-              {suggestion}
-            </button>
-          ))}
+        <div className="flex w-full flex-col gap-2">
+          <p className="text-left text-xs font-semibold tracking-widest text-outline uppercase">
+            What would you like to investigate?
+          </p>
+          <div className="grid w-full gap-2 sm:grid-cols-2">
+            {prompts.map((prompt) => (
+              <button
+                className="flex items-start gap-2.5 rounded-xl border border-primary/8 bg-white p-3 text-left shadow-level-1 transition-colors hover:border-sky/40 hover:bg-surface-container-low"
+                key={prompt.id}
+                onClick={() => onPick(prompt.prompt)}
+                type="button"
+              >
+                <span className="material-symbols-outlined mt-px text-[18px] text-sky">{prompt.icon}</span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-semibold text-primary">{prompt.label}</span>
+                  <span className="text-xs text-slate">{prompt.detail}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
     </div>
