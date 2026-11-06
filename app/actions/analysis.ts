@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
@@ -9,7 +8,7 @@ import { recordAudit } from "@/lib/logging/record";
 
 export async function deleteAnalysis(analysisId: string) {
   const user = await requireUser();
-  if (!z.uuid().safeParse(analysisId).success) return;
+  if (!z.uuid().safeParse(analysisId).success) return { deleted: false };
   const deleted = await deleteAnalysisForUser(analysisId, user.id);
   if (deleted.count > 0) {
     await recordAudit({
@@ -19,5 +18,5 @@ export async function deleteAnalysis(analysisId: string) {
       resourceId: analysisId,
     });
   }
-  redirect("/dashboard/analyses");
+  return { deleted: deleted.count > 0 };
 }

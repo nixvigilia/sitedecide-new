@@ -12,6 +12,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": root,
+      "server-only": path.resolve(root, "scripts/stubs/server-only.ts"),
     },
   },
 });

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DEFAULT_MARKER_COLORS, type MarkerColors } from "@/lib/map/marker-colors";
 
 import { SiteSetup, type PlaceResult } from "@/components/chat/site-setup";
+import type { OperatingModel } from "@/lib/assessment/operating-model";
 import type { BusinessCategoryId } from "@/lib/map/categories";
 import { findBusinessCategory } from "@/lib/map/categories";
 import type { IsoCountryCode } from "@/lib/map/countries";
@@ -29,11 +30,15 @@ type MapPanelProps = {
   mapInstanceKey?: string;
   searchCountry: IsoCountryCode | null;
   businessCategory: BusinessCategoryId | null;
+  operatingModel?: OperatingModel | null;
+  onOperatingModelChange?: (model: OperatingModel) => void;
   onClose: () => void;
   onViewChange?: (view: MapView) => void;
   onSearchCountryChange: (code: IsoCountryCode) => void;
   onBusinessCategoryChange: (id: BusinessCategoryId) => void;
   onPlace: (place: PlaceResult) => void;
+  onAsk?: (question: string) => void;
+  askEnabled?: boolean;
 };
 
 /** Side panel on large screens; a full-screen overlay on small screens when opened. */
@@ -43,14 +48,19 @@ export function MapPanel({
   mapInstanceKey = "map",
   searchCountry,
   businessCategory,
+  operatingModel = null,
+  onOperatingModelChange,
   onClose,
   onViewChange,
   onSearchCountryChange,
   onBusinessCategoryChange,
   onPlace,
+  onAsk,
+  askEnabled = true,
 }: MapPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [markerColors, setMarkerColors] = useState<MarkerColors>(DEFAULT_MARKER_COLORS);
+  const [contourColors, setContourColors] = useState<MarkerColors>({});
   const isLargeScreen = useMediaQuery("(min-width: 1024px)");
   const mountMap = isLargeScreen || isOpen;
   const business = findBusinessCategory(businessCategory);
@@ -100,8 +110,15 @@ export function MapPanel({
       <div className="relative min-h-0 flex-1">
         {mountMap ? (
           <AnalysisMap
+            askEnabled={askEnabled}
+            businessCategory={businessCategory}
             key={mapInstanceKey}
+            contourColors={contourColors}
             markerColors={markerColors}
+            onAsk={onAsk}
+            onContourColorChange={(minute, color) =>
+              setContourColors((current) => ({ ...current, [String(minute)]: color }))
+            }
             onMarkerColorChange={(kind, color) => setMarkerColors((current) => ({ ...current, [kind]: color }))}
             onViewChange={onViewChange}
             view={view}
@@ -137,6 +154,8 @@ export function MapPanel({
               <SiteSetup
                 businessCategory={businessCategory}
                 country={searchCountry}
+                onOperatingModelChange={onOperatingModelChange}
+                operatingModel={operatingModel}
                 onBusinessCategoryChange={onBusinessCategoryChange}
                 onCountryChange={onSearchCountryChange}
                 onPlace={choosePlace}

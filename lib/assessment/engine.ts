@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { PurchaseChannel } from "@/lib/assessment/operating-model";
 import type { AreaGeometry } from "@/lib/assessment/geometry";
 import {
   buildAssessment,
@@ -29,6 +30,7 @@ const TRAVEL_SOURCE = {
 export type AssessSiteInput = {
   site: SiteAssessment["site"];
   businessCategoryId: string | null;
+  purchase?: PurchaseChannel | null;
   travelProfiles: IsochroneProfile[];
   actorId?: string;
 };
@@ -118,6 +120,7 @@ export async function computeSiteAssessment(input: AssessSiteInput): Promise<Sit
     isochrones,
     poiSource: provider.source,
     travelSource: TRAVEL_SOURCE,
+    purchase: input.purchase,
   });
 }
 

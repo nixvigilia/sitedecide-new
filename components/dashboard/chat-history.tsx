@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
+import { toast } from "sonner";
+
 import { deleteChat, listMyChats } from "@/app/actions/chat";
 import { onChatsChanged } from "@/components/dashboard/chat-events";
 import type { ChatSummary } from "@/lib/data/chat";
@@ -25,10 +27,17 @@ export function ChatHistory({ initialChats }: { initialChats: ChatSummary[] }) {
 
   function remove(chatId: string) {
     const isActive = pathname === `/dashboard/chat/${chatId}`;
+    const previous = chats;
     setChats((current) => current.filter((chat) => chat.id !== chatId));
     startTransition(async () => {
-      await deleteChat(chatId);
-      if (isActive) router.push("/dashboard/chat");
+      try {
+        await deleteChat(chatId);
+        toast.success("Conversation deleted.");
+        if (isActive) router.push("/dashboard/chat");
+      } catch {
+        setChats(previous);
+        toast.error("Couldn't delete that conversation.");
+      }
     });
   }
 

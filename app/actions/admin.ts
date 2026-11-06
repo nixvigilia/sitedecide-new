@@ -103,6 +103,7 @@ export async function purgeLogs() {
       actorId: actor.user.id,
       metadata: { operation: "purge_logs" },
     });
+    return { ok: false as const };
   }
-  redirect("/admin/monitoring?purged=1");
+  return { ok: true as const };
 }

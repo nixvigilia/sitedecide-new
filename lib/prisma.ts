@@ -5,7 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 
 /** Bump when the generated client gains fields so a hot reload drops the cached client. */
-const PRISMA_CLIENT_REVISION = 5;
+const PRISMA_CLIENT_REVISION = 7;
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;

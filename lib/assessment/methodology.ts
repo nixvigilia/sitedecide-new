@@ -9,6 +9,8 @@
  *       place when the provider cap is reached, at least MIN_DENSITY_RADIUS_M),
  *       otherwise COMPETITION_RADIUS_M.
  *   score = 100 × (1 − min(1, density ÷ template.saturationPerKm2))
+ *   If R is wider than the complete listing, no score is produced. The formula
+ *   is unchanged; an incomplete count is not used as density.
  *
  * Accessibility (0-100)
  *   per mode: reachRatio = 10-minute isochrone area ÷ circle at REFERENCE_SPEED_KMH
@@ -26,6 +28,7 @@
  * spending dataset is connected. There is no overall score.
  */
 
+import type { PurchaseChannel } from "@/lib/assessment/operating-model";
 import type {
   AssessmentDimension,
   AssessmentFinding,
@@ -36,11 +39,11 @@ import type {
   TravelArea,
 } from "@/lib/assessment/schema";
 import { geometryAreaKm2, geometryContains, type AreaGeometry } from "@/lib/assessment/geometry";
-import type { AnalysisTemplate } from "@/lib/assessment/templates";
+import { ASSESSMENT_TEMPLATE_REVISION, type AnalysisTemplate } from "@/lib/assessment/templates";
 import { formatDistance } from "@/lib/format";
 import type { IsochroneProfile } from "@/lib/map/schema";
 
-export const METHODOLOGY_VERSION = "2026.11-1";
+export const METHODOLOGY_VERSION = "2026.11-2";
 
 export const BAND_RADII_M = [500, 1_000, 3_000] as const;
 export const COMPETITION_RADIUS_M = 3_000;
@@ -191,7 +194,18 @@ export function scoreCompetition(direct: MergedGroup, template: AnalysisTemplate
     completeWithinMeters !== null
       ? Math.max(MIN_DENSITY_RADIUS_M, Math.min(completeWithinMeters, COMPETITION_RADIUS_M))
       : COMPETITION_RADIUS_M;
-  const { count } = countWithin(direct, radius);
+  const within = countWithin(direct, radius);
+  if (within.atLeast) {
+    return insufficient(
+      "competition",
+      "Competition",
+      "competition.density.v1",
+      COMPETITION_METHOD,
+      "The listing reached its result limit inside the radius used for density, so the count is a minimum and is not scored.",
+      template,
+    );
+  }
+  const { count } = within;
   const areaKm2 = Math.PI * (radius / 1_000) ** 2;
   const density = count / areaKm2;
   const confidence: Confidence = count < 3 ? "low" : capped ? "medium" : "high";
@@ -359,6 +373,8 @@ type FindingsInput = {
   travel: TravelArea[];
   transit: ReturnType<typeof transitCount>;
   failedLabels: string[];
+  /** Omitted for an older assessment that did not record how customers buy. */
+  purchase?: PurchaseChannel | null;
 };
 
 /** Rule-based readings of the metrics. These are interpretations, not measurements. */
@@ -379,7 +395,12 @@ export function deriveFindings(input: FindingsInput): AssessmentFinding[] {
     }
     if (competition.score !== null && competition.score <= 30 && direct.places.length >= 3) {
       add("risk", `Competition is dense for ${template.plural}. Expect to compete on positioning, not just location.`);
-    } else if (competition.score !== null && competition.score >= 70 && direct.places.length >= 3) {
+    } else if (
+      competition.score !== null &&
+      competition.score >= 70 &&
+      direct.places.length >= 3 &&
+      !direct.group.capped
+    ) {
       add("strength", `Competition is light for ${template.plural} compared with the saturation reference.`);
     }
     if (!direct.group.capped && direct.places.every((place) => place.distanceMeters > COMPETITION_RADIUS_M)) {
@@ -393,13 +414,35 @@ export function deriveFindings(input: FindingsInput): AssessmentFinding[] {
     }
   }
 
+  const purchase = input.purchase;
+  if (purchase === null) {
+    add(
+      "gap",
+      "How customers will buy was not stated, so walking reach is not treated as a reason to accept or reject the site.",
+    );
+  }
+  const walkIn = purchase === undefined || purchase === "walk_in" || purchase === "mixed";
+  const delivered = purchase === "delivery" || purchase === "mixed";
+  const online = purchase === "online";
   const walk = travel.find((area) => area.profile === "walking");
-  if (walk && walk.score < 40) {
+  const drive = travel.find((area) => area.profile === "driving");
+  if (online) {
+    add(
+      "gap",
+      "This business expects online orders. A walking area and nearby footfall are not treated as the demand test. Shipping access and operating cost were not measured.",
+    );
+  }
+  if (walkIn && walk && walk.score < 40) {
     add("risk", "A 10-minute walk covers a small area here, so walk-in customers come from a tight radius.");
-  } else if (walk && walk.score >= 80) {
+  } else if (walkIn && walk && walk.score >= 80) {
     add("strength", "A 10-minute walk reaches a wide area, which helps walk-in trade.");
   }
-  if (transit && transit.count === 0) {
+  if (delivered && drive && drive.score < 40) {
+    add("risk", "A 10-minute drive covers a small area here, so delivery and service orders have a tight reach.");
+  } else if (delivered && drive && drive.score >= 80) {
+    add("strength", "A 10-minute drive reaches a wide area, which helps delivery and service orders.");
+  }
+  if (walkIn && transit && transit.count === 0) {
     add(
       "risk",
       transit.withinWalk
@@ -412,7 +455,12 @@ export function deriveFindings(input: FindingsInput): AssessmentFinding[] {
     const met = demand
       .filter((item) => countWithin(item.merged, DEMAND_RADIUS_M).count >= item.target)
       .map((item) => item.merged.group.label.toLowerCase());
-    if (met.length > 0) add("strength", `Strong nearby demand generators: ${listFormat.format(met)}.`);
+    if (met.length > 0) {
+      add(
+        "strength",
+        `Listed ${listFormat.format(met)} within 1 km meet the targets for this business. That shows what is nearby, not measured customer demand.`,
+      );
+    }
   }
   for (const item of demand) {
     if (item.merged.group.retrieved && countWithin(item.merged, DEMAND_RADIUS_M).count === 0) {
@@ -441,6 +489,7 @@ export type AssessmentInput = {
   isochrones: { profile: IsochroneProfile; geometry: AreaGeometry | null }[];
   poiSource: Omit<AssessmentSource, "retrievedAt">;
   travelSource: Omit<AssessmentSource, "retrievedAt">;
+  purchase?: PurchaseChannel | null;
 };
 
 export function buildAssessment(input: AssessmentInput): SiteAssessment {
@@ -482,6 +531,7 @@ export function buildAssessment(input: AssessmentInput): SiteAssessment {
 
   return {
     methodologyVersion: METHODOLOGY_VERSION,
+    templateRevision: template.revision ?? ASSESSMENT_TEMPLATE_REVISION,
     templateId: template.id,
     templateLabel: template.label,
     site: input.site,
@@ -502,6 +552,7 @@ export function buildAssessment(input: AssessmentInput): SiteAssessment {
       travel,
       transit,
       failedLabels,
+      purchase: input.purchase,
     }),
     sources,
   };

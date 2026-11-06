@@ -6,7 +6,8 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { recordAudit } from "@/lib/logging/record";
-import { findBusinessCategory, type BusinessCategoryId } from "@/lib/map/categories";
+import { operatingModelSchema, type OperatingModel } from "@/lib/assessment/operating-model";
+import { resolveBusinessCategoryId, type BusinessCategoryId } from "@/lib/map/categories";
 import { mapViewSchema, type MapView } from "@/lib/map/schema";
 import {
   deleteChatForUser,
@@ -48,16 +49,20 @@ export async function saveChatMapSession(input: {
   chatId: string;
   mapView: MapView | null;
   businessCategory: BusinessCategoryId | null;
+  operatingModel?: OperatingModel | null;
 }) {
   const user = await requireUser();
   if (!z.uuid().safeParse(input.chatId).success) return { ok: false as const };
 
   const mapState = input.mapView ? mapViewSchema.parse(input.mapView) : null;
-  const businessCategoryId = findBusinessCategory(input.businessCategory)?.id ?? null;
+  const businessCategoryId = resolveBusinessCategoryId(input.businessCategory);
+  const operatingModel =
+    input.operatingModel === undefined ? undefined : operatingModelSchema.nullable().parse(input.operatingModel);
 
   const updated = await updateChatMapSessionForUser(input.chatId, user.id, {
     mapState,
     businessCategoryId,
+    operatingModel,
   });
   if (updated.count === 0) return { ok: false as const };
   await recordAudit({

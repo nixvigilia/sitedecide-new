@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { toast } from "sonner";
 
 import { setUserAdmin, type AdminAccessState } from "@/app/actions/admin";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,12 @@ const initialState: AdminAccessState = {};
 
 export function AccessForm() {
   const [state, action, pending] = useActionState(setUserAdmin, initialState);
+
+  useEffect(() => {
+    if (state.message) toast.success(state.message);
+    if (state.error) toast.error(state.error);
+  }, [state]);
+
   return (
     <form action={action} className="flex max-w-xl flex-col gap-4">
       <div className="flex flex-col gap-2">

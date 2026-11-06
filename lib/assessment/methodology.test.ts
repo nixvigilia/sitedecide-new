@@ -104,6 +104,15 @@ describe("scoreCompetition", () => {
     expect(dimension.confidence).toBe("medium");
   });
 
+  it("does not score a capped listing that is incomplete inside the density radius", () => {
+    const dense = places(Array.from({ length: 25 }, () => 40));
+    const merged = mergeGroup(group("direct", [{ places: dense, capped: true }]), "poi");
+    const dimension = scoreCompetition(merged, cafe);
+    expect(dimension.status).toBe("insufficient");
+    expect(dimension.score).toBeNull();
+    expect(dimension.reason).toMatch(/minimum/);
+  });
+
   it("is insufficient when competitor listings failed", () => {
     const dimension = scoreCompetition(mergeGroup(group("direct", [null]), "poi"), cafe);
     expect(dimension.status).toBe("insufficient");
@@ -162,6 +171,22 @@ describe("buildAssessment", () => {
       "insufficient",
     );
     expect(assessment.sources.map((source) => source.id)).toEqual(["poi"]);
+  });
+
+  it("does not call capped competition light", () => {
+    const capped = places(Array.from({ length: 25 }, (_, index) => 100 + index * 70));
+    const assessment = buildAssessment(input({ direct: group("direct", [{ places: capped, capped: true }]) }));
+    expect(assessment.findings.some((finding) => finding.text.startsWith("Competition is light"))).toBe(false);
+    expect(assessment.findings.some((finding) => finding.text.includes("The real number nearby is higher"))).toBe(
+      true,
+    );
+  });
+
+  it("keeps the light competition strength for an uncapped listing", () => {
+    const assessment = buildAssessment(
+      input({ direct: group("direct", [{ places: places([400, 900, 2500]), capped: false }]) }),
+    );
+    expect(assessment.findings.some((finding) => finding.text.startsWith("Competition is light"))).toBe(true);
   });
 
   it("only ever labels findings as interpretation", () => {

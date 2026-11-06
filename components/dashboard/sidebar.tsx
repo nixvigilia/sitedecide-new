@@ -29,7 +29,7 @@ function Logo() {
 
 export function DashboardSidebar() {
   return (
-    <aside className="hidden w-72 shrink-0 flex-col border-r border-primary/6 bg-white md:flex">
+    <aside className="hidden w-72 shrink-0 flex-col border-r border-primary/6 bg-surface md:flex">
       <div className="flex h-16 items-center px-5">
         <Logo />
       </div>

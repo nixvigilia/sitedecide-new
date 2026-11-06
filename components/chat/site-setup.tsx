@@ -3,7 +3,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { searchPlaces } from "@/app/actions/map";
-import { BUSINESS_CATEGORIES, type BusinessCategoryId } from "@/lib/map/categories";
+import { BusinessCategoryField } from "@/components/chat/business-category-field";
+import {
+  PROMOTION_OPTIONS,
+  PURCHASE_OPTIONS,
+  type OperatingModel,
+  type PromotionChannel,
+  type PurchaseChannel,
+} from "@/lib/assessment/operating-model";
+import type { BusinessCategoryId } from "@/lib/map/categories";
 import { listCountryOptions, normalizeCountryCode, type IsoCountryCode } from "@/lib/map/countries";
 import type { Coordinates } from "@/lib/map/schema";
 import { cn } from "@/lib/utils";
@@ -16,10 +24,17 @@ export type PlaceResult = Extract<
 export type SiteSetupProps = {
   country: IsoCountryCode | null;
   businessCategory: BusinessCategoryId | null;
+  operatingModel?: OperatingModel | null;
+  onOperatingModelChange?: (model: OperatingModel) => void;
   proximity: Coordinates;
   onCountryChange: (code: IsoCountryCode) => void;
   onBusinessCategoryChange: (id: BusinessCategoryId) => void;
+  /** Compact map dialog: locks the site immediately. */
   onPlace: (place: PlaceResult) => void;
+  /** Guided empty-state flow: chosen place before Continue. */
+  selectedPlace?: PlaceResult | null;
+  onPlaceSelect?: (place: PlaceResult | null) => void;
+  onProceed?: () => void;
   onOpenMap?: () => void;
   resultsPlacement?: "above" | "below";
   /** Numbered steps for the empty conversation. Compact fields for the map dialog. */
@@ -30,10 +45,15 @@ export type SiteSetupProps = {
 export function SiteSetup({
   country,
   businessCategory,
+  operatingModel = null,
+  onOperatingModelChange,
   proximity,
   onCountryChange,
   onBusinessCategoryChange,
   onPlace,
+  selectedPlace = null,
+  onPlaceSelect,
+  onProceed,
   onOpenMap,
   resultsPlacement = "above",
   variant = "compact",
@@ -46,8 +66,10 @@ export function SiteSetup({
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [matchKind, setMatchKind] = useState<"search" | "address" | null>(null);
   const timerRef = useRef<number | null>(null);
   const searchIdRef = useRef(0);
+  const guided = variant === "guided";
 
   useEffect(() => {
     return () => {
@@ -56,11 +78,16 @@ export function SiteSetup({
   }, []);
 
   function onQueryChange(value: string) {
+    if (guided && selectedPlace) {
+      const label = selectedPlace.fullAddress ?? selectedPlace.name;
+      if (value !== label) onPlaceSelect?.(null);
+    }
     setQuery(value);
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     const trimmed = value.trim();
     if (!country || trimmed.length < 2) {
       setResults([]);
+      setMatchKind(null);
       setIsSearching(false);
       setSearchError(null);
       setIsOpen(Boolean(country) && trimmed.length >= 2);
@@ -76,15 +103,18 @@ export function SiteSetup({
           if (searchIdRef.current !== requestId) return;
           if (!response.ok) {
             setResults([]);
+            setMatchKind(null);
             setSearchError(response.message);
             return;
           }
           setResults(response.places);
+          setMatchKind(response.source);
           setSearchError(null);
         })
         .catch(() => {
           if (searchIdRef.current !== requestId) return;
           setResults([]);
+          setMatchKind(null);
           setSearchError("Search failed. Try again.");
         })
         .finally(() => {
@@ -94,13 +124,22 @@ export function SiteSetup({
   }
 
   function choose(place: PlaceResult) {
-    onPlace(place);
-    setQuery("");
+    if (guided && onPlaceSelect) {
+      onPlaceSelect(place);
+      setQuery(place.fullAddress ?? place.name);
+    } else {
+      onPlace(place);
+      setQuery("");
+    }
     setResults([]);
     setIsOpen(false);
   }
 
-  const guided = variant === "guided";
+  useEffect(() => {
+    if (!guided || !selectedPlace) return;
+    setQuery(selectedPlace.fullAddress ?? selectedPlace.name);
+  }, [guided, selectedPlace]);
+
   const listPlacement = guided ? "above" : resultsPlacement;
   const fieldClass = cn(
     "w-full rounded-lg border bg-white text-sm text-primary outline-none transition-colors focus:border-sky disabled:cursor-not-allowed disabled:bg-surface-container-low",
@@ -130,25 +169,14 @@ export function SiteSetup({
   );
 
   const businessField = (
-    <select
-      className={fieldClass}
-      id={`${listId}-business`}
-      onChange={(event) => {
-        const next = BUSINESS_CATEGORIES.find((category) => category.id === event.target.value);
-        if (next) onBusinessCategoryChange(next.id);
-      }}
-      required
-      value={businessCategory ?? ""}
-    >
-      <option disabled value="">
-        Choose a type
-      </option>
-      {BUSINESS_CATEGORIES.map((category) => (
-        <option key={category.id} value={category.id}>
-          {category.label}
-        </option>
-      ))}
-    </select>
+    <BusinessCategoryField
+      guided={guided}
+      inputClassName={fieldClass}
+      inputId={`${listId}-business`}
+      listPlacement={listPlacement}
+      onChange={onBusinessCategoryChange}
+      value={businessCategory}
+    />
   );
 
   const locationField = (
@@ -188,7 +216,14 @@ export function SiteSetup({
             ) : null}
             {searchError ? <li className="px-3 py-2 text-xs text-on-error-container">{searchError}</li> : null}
             {!isSearching && !searchError && results.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-outline">No matching places.</li>
+              <li className="px-3 py-2 text-xs leading-relaxed text-outline">
+                Can&apos;t find the location you&apos;re looking for? Try a street address, neighborhood, city, postal code, or coordinates.
+              </li>
+            ) : null}
+            {results.length > 0 && matchKind === "address" ? (
+              <li className="px-3 py-1.5 text-[11px] leading-relaxed text-slate">
+                Place search had no match. These are address matches — pick one to confirm.
+              </li>
             ) : null}
             {results.map((place) => (
               <li aria-selected={false} key={`${place.latitude}-${place.longitude}-${place.name}`} role="option">
@@ -210,6 +245,55 @@ export function SiteSetup({
       </div>
   );
 
+  function choosePurchase(purchase: PurchaseChannel) {
+    const promotion = operatingModel?.promotion;
+    if (promotion) onOperatingModelChange?.({ purchase, promotion });
+    else onOperatingModelChange?.({ purchase, promotion: "undecided" });
+  }
+
+  const modelFields = onOperatingModelChange ? (
+    <div className="flex flex-col gap-2">
+      <select
+        className={fieldClass}
+        id={`${listId}-purchase`}
+        onChange={(event) => choosePurchase(event.target.value as PurchaseChannel)}
+        value={operatingModel?.purchase ?? ""}
+      >
+        <option disabled value="">
+          How will customers purchase?
+        </option>
+        {PURCHASE_OPTIONS.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <select
+        className={fieldClass}
+        disabled={!operatingModel}
+        id={`${listId}-promotion`}
+        onChange={(event) =>
+          operatingModel
+            ? onOperatingModelChange?.({
+                purchase: operatingModel.purchase,
+                promotion: event.target.value as PromotionChannel,
+              })
+            : undefined
+        }
+        value={operatingModel?.promotion ?? ""}
+      >
+        <option disabled value="">
+          How will you attract customers?
+        </option>
+        {PROMOTION_OPTIONS.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  ) : null;
+
   if (!guided) {
     return (
       <div className={cn("flex w-full flex-col gap-2", className)}>
@@ -218,13 +302,19 @@ export function SiteSetup({
         </label>
         {countryField}
         <label className="mt-1 text-xs font-semibold text-slate" htmlFor={`${listId}-business`}>
-          What kind of business?
+          What kind of business? (search all Mapbox categories)
         </label>
         {businessField}
         <label className="mt-1 text-xs font-semibold text-slate" htmlFor={`${listId}-search`}>
           Where is the target location?
         </label>
         {locationField}
+        {modelFields ? (
+          <>
+            <p className="mt-1 text-xs font-semibold text-slate">How will the business serve customers?</p>
+            {modelFields}
+          </>
+        ) : null}
         {onOpenMap ? (
           <p className="text-xs text-outline">
             <button className="font-semibold text-primary hover:text-sky lg:hidden" onClick={onOpenMap} type="button">
@@ -238,9 +328,33 @@ export function SiteSetup({
 
   const steps = [
     { done: Boolean(country), icon: "public", label: "Country", hint: "Search is limited to this country", field: countryField, htmlFor: `${listId}-country` },
-    { done: Boolean(businessCategory), icon: "storefront", label: "Business", hint: "What you are thinking of opening", field: businessField, htmlFor: `${listId}-business` },
-    { done: false, icon: "location_on", label: "Location", hint: country ? "Type a place, then pick a result" : "Set a country to search", field: locationField, htmlFor: `${listId}-search` },
+    {
+      done: Boolean(businessCategory),
+      icon: "storefront",
+      label: "Business",
+      hint: "What you are thinking of opening",
+      field: businessField,
+      htmlFor: `${listId}-business`,
+    },
+    {
+      done: Boolean(selectedPlace),
+      icon: "location_on",
+      label: "Location",
+      hint: country ? "Type a place, then pick a result" : "Set a country to search",
+      field: locationField,
+      htmlFor: `${listId}-search`,
+    },
+    {
+      done: Boolean(operatingModel),
+      icon: "store",
+      label: "Customers",
+      hint: "How people will buy, and how you plan to be found",
+      field: modelFields,
+      htmlFor: `${listId}-purchase`,
+    },
   ];
+
+  const canProceed = Boolean(country && businessCategory && selectedPlace && operatingModel);
 
   return (
     <div className={cn("flex w-full flex-col gap-3", className)}>
@@ -273,15 +387,19 @@ export function SiteSetup({
           {step.field}
         </div>
       ))}
-      {onOpenMap ? (
-        <button
-          className="inline-flex items-center justify-center gap-1.5 self-center rounded-lg px-3 py-2 text-xs font-semibold text-primary hover:bg-surface-container-low lg:hidden"
-          onClick={onOpenMap}
-          type="button"
-        >
-          <span className="material-symbols-outlined text-[16px]">map</span>
-          Or open the map and drag the site pin
-        </button>
+      <button
+        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky text-sm font-semibold text-white shadow-level-1 transition-colors hover:bg-sky/90 disabled:cursor-not-allowed disabled:bg-slate/30 disabled:text-white/80"
+        disabled={!canProceed}
+        onClick={() => onProceed?.()}
+        type="button"
+      >
+        Continue
+        <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+      </button>
+      {onOpenMap && canProceed ? (
+        <p className="text-center text-xs text-outline lg:hidden">
+          Continue to lock this site and focus the map on your location.
+        </p>
       ) : null}
     </div>
   );

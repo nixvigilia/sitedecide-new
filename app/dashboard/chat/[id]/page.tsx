@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { findChatForUser } from "@/lib/data/chat";
 import { findMessagesForChat, findVotesForChat } from "@/lib/data/message";
 import { findProfileSearchCountryCode } from "@/lib/data/user";
-import { parseChatBusinessCategory, parseChatMapState } from "@/lib/map/chat-session";
+import { parseChatBusinessCategory, parseChatMapState, parseChatOperatingModel } from "@/lib/map/chat-session";
 
 export default function ChatPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -37,6 +37,7 @@ async function ChatLoader({ params }: { params: Promise<{ id: string }> }) {
     <Chat
       chatId={id}
       initialBusinessCategory={parseChatBusinessCategory(chat.businessCategoryId)}
+      initialOperatingModel={parseChatOperatingModel(chat.operatingModel)}
       initialMapView={parseChatMapState(chat.mapState)}
       initialMessages={messages as SiteDecideUIMessage[]}
       initialSearchCountry={initialSearchCountry}

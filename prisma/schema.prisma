@@ -66,6 +66,8 @@ model Chat {
   mapState           Json?          @map("map_state")
   /// Mapbox Search category id for competitor scans (e.g. cafe, office).
   businessCategoryId String?        @map("business_category_id")
+  /// How customers buy and how the owner plans to be found. Not a research method.
+  operatingModel     Json?          @map("operating_model")
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -122,6 +124,15 @@ model Analysis {
   /// Structured site assessment (lib/assessment/schema.ts): methodology version,
   /// dimension scores, metrics, provenance, and findings. Computed server-side.
   assessment Json?
+  /// Development outlook and hazard screening (lib/site-context/schema.ts).
+  /// Point-in-time snapshot, kept separate from the scored assessment.
+  siteContext Json? @map("site_context")
+  /// Researched demographics with page-checked sources (lib/ai/schemas/research-finding.ts).
+  /// Context only: never read by the scoring methodology.
+  researchContext Json? @map("research_context")
+  /// Business-specific demand research (lib/ai/schemas/market-opportunity.ts).
+  /// Context only: never read by the scoring methodology.
+  marketContext Json? @map("market_context")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

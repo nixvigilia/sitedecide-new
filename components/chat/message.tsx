@@ -2,11 +2,15 @@
 
 import "streamdown/styles.css";
 
-import { memo, useState, useTransition } from "react";
+import Link from "next/link";
+import { memo, useState, useTransition, type ComponentProps } from "react";
 import { Streamdown } from "streamdown";
 
+import { toast } from "sonner";
+
 import { voteOnMessage } from "@/app/actions/chat";
-import { isToolPart, ToolPartView } from "@/components/chat/tool-part";
+import { isToolPart, researchInMessage, ToolPartView } from "@/components/chat/tool-part";
+import { WorkingOnAnswerCard } from "@/components/chat/working-on-answer";
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
 import type { MapView } from "@/lib/map/schema";
 import { cn } from "@/lib/utils";
@@ -15,11 +19,19 @@ type MessageProps = {
   chatId: string | null;
   message: SiteDecideUIMessage;
   isStreaming: boolean;
+  showWorkingPlaceholder?: boolean;
   initialVote: boolean | undefined;
   onShowMap: (view: MapView) => void;
 };
 
-function MessageView({ chatId, message, isStreaming, initialVote, onShowMap }: MessageProps) {
+function MessageView({
+  chatId,
+  message,
+  isStreaming,
+  showWorkingPlaceholder = false,
+  initialVote,
+  onShowMap,
+}: MessageProps) {
   if (message.role === "user") {
     const text = message.parts
       .map((part) => (part.type === "text" ? part.text : ""))
@@ -36,14 +48,23 @@ function MessageView({ chatId, message, isStreaming, initialVote, onShowMap }: M
   return (
     <div className="group flex gap-3">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary-fixed text-on-secondary-container">
-        <span className="material-symbols-outlined text-[16px]">insights</span>
+        <span
+          className={`material-symbols-outlined text-[16px] ${showWorkingPlaceholder ? "animate-pulse" : ""}`}
+        >
+          insights
+        </span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
+        {showWorkingPlaceholder ? <WorkingOnAnswerCard /> : null}
         {message.parts.map((part, index) => {
+          if (showWorkingPlaceholder && part.type === "text" && part.text.trim().length === 0) {
+            return null;
+          }
           if (part.type === "text") {
             return (
               <Streamdown
                 className="text-sm leading-relaxed text-on-surface"
+                components={{ a: ChatLink }}
                 isAnimating={isStreaming}
                 key={`${message.id}-text-${index}`}
               >
@@ -53,7 +74,14 @@ function MessageView({ chatId, message, isStreaming, initialVote, onShowMap }: M
           }
           if (isToolPart(part)) {
             if (part.type === "tool-webSearch") return null;
-            return <ToolPartView key={part.toolCallId} onShowMap={onShowMap} part={part} />;
+            return (
+              <ToolPartView
+                key={part.toolCallId}
+                onShowMap={onShowMap}
+                part={part}
+                researchContext={researchInMessage(message)}
+              />
+            );
           }
           return null;
         })}
@@ -64,6 +92,40 @@ function MessageView({ chatId, message, isStreaming, initialVote, onShowMap }: M
         ) : null}
       </div>
     </div>
+  );
+}
+
+function inAppPath(href: string | undefined) {
+  if (!href || !href.startsWith("/") || href.startsWith("//")) return null;
+  return href;
+}
+
+function ChatLink({ href, children, className, node: _node, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  const path = inAppPath(href);
+  if (path) {
+    return (
+      <Link className={cn("font-medium text-primary underline", className)} href={path}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a
+      {...props}
+      className={cn("font-medium text-primary underline", className)}
+      href={href}
+      onClick={(event) => {
+        props.onClick?.(event);
+        if (event.defaultPrevented || !href) return;
+        event.preventDefault();
+        const leave = window.confirm(`You're about to visit an external website.\n\n${href}`);
+        if (leave) window.open(href, "_blank", "noreferrer");
+      }}
+      rel="noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
   );
 }
 
@@ -158,7 +220,12 @@ function VoteButtons({
     setVote(isUpvoted);
     startTransition(async () => {
       const result = await voteOnMessage({ chatId, messageId, isUpvoted });
-      if (!result.ok) setVote(previous);
+      if (!result.ok) {
+        setVote(previous);
+        toast.error("Couldn't save that rating.");
+        return;
+      }
+      toast.success(isUpvoted ? "Marked as helpful." : "Marked as not helpful.");
     });
   }
 

@@ -19,6 +19,7 @@ export function getChatModel() {
       name: "neuralwatt",
       baseURL: NEURALWATT_BASE_URL,
       apiKey,
+      supportsStructuredOutputs: true,
     });
     return neuralwatt.chatModel(NEURALWATT_CHAT_MODEL);
   }

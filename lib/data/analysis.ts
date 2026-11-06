@@ -1,9 +1,12 @@
 import "server-only";
 
-import type { Prisma } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseSiteAssessment, type SiteAssessment } from "@/lib/assessment/schema";
 import { summarizeAssessment } from "@/lib/assessment/status";
+import type { MarketOpportunityResearch } from "@/lib/ai/schemas/market-opportunity";
+import type { DemographicsResearch } from "@/lib/ai/schemas/research-finding";
+import type { SiteContext } from "@/lib/site-context/schema";
 
 const analysisSummarySelect = {
   id: true,
@@ -36,8 +39,22 @@ export type AnalysisSummary = Awaited<
 export async function findAnalysisForUser(analysisId: string, userId: string) {
   return prisma.analysis.findFirst({
     where: { id: analysisId, userId },
-    select: { ...analysisSummarySelect, mapState: true, assessment: true, updatedAt: true },
+    select: {
+      ...analysisSummarySelect,
+      mapState: true,
+      assessment: true,
+      siteContext: true,
+      researchContext: true,
+      marketContext: true,
+      updatedAt: true,
+    },
   });
+}
+
+/** Prisma JSON columns reject `undefined` and some non-JSON values; normalize before write. */
+function storedJson(value: unknown) {
+  if (value === null || value === undefined) return Prisma.DbNull;
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
 export async function createAnalysis(input: {
@@ -48,17 +65,56 @@ export async function createAnalysis(input: {
   placeName: string | null;
   latitude: number;
   longitude: number;
-  mapState: Prisma.InputJsonValue | null;
+  mapState: unknown;
   assessment: SiteAssessment | null;
+  siteContext: SiteContext | null;
+  researchContext: DemographicsResearch | null;
+  marketContext: MarketOpportunityResearch | null;
 }) {
-  return prisma.analysis.create({
+  const fields = {
+    title: input.title,
+    summary: input.summary,
+    placeName: input.placeName,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    mapState: storedJson(input.mapState),
+    assessment: storedJson(input.assessment),
+    siteContext: storedJson(input.siteContext),
+    researchContext: storedJson(input.researchContext),
+    marketContext: storedJson(input.marketContext),
+  };
+
+  if (input.chatId) {
+    const existing = await prisma.analysis.findMany({
+      where: { userId: input.userId, chatId: input.chatId },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true },
+    });
+    const [keep, ...extras] = existing;
+    if (extras.length > 0) {
+      await prisma.analysis.deleteMany({
+        where: { userId: input.userId, id: { in: extras.map((row) => row.id) } },
+      });
+    }
+    if (keep) {
+      const row = await prisma.analysis.update({
+        where: { id: keep.id },
+        data: fields,
+        select: { id: true, title: true },
+      });
+      return { ...row, overwritten: true as const };
+    }
+  }
+
+  const row = await prisma.analysis.create({
     data: {
-      ...input,
-      mapState: input.mapState ?? undefined,
-      assessment: input.assessment ?? undefined,
+      userId: input.userId,
+      chatId: input.chatId,
+      ...fields,
     },
     select: { id: true, title: true },
   });
+  return { ...row, overwritten: false as const };
 }
 
 export async function deleteAnalysisForUser(analysisId: string, userId: string) {

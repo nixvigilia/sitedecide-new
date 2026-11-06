@@ -94,6 +94,7 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
+  serverExternalPackages: ["unpdf"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

@@ -5,9 +5,11 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { findProfileSearchCountryCode } from "@/lib/data/user";
 import { recordApp } from "@/lib/logging/record";
+import { formatMapboxCategoryLabel, resolveBusinessCategoryId } from "@/lib/map/categories";
 import { coordinatesSchema, isochroneProfileSchema } from "@/lib/map/schema";
+import { getPoiProvider, type PoiPlace } from "@/lib/poi/provider";
 import { fetchIsochrone, type IsochroneFeatureCollection } from "@/lib/mapbox/isochrone";
-import { geocodePlace, reverseGeocode, type GeocodeResult } from "@/lib/mapbox/search";
+import { geocodeAddress, geocodePlace, reverseGeocode, type GeocodeResult } from "@/lib/mapbox/search";
 import { normalizeCountryCode, type IsoCountryCode } from "@/lib/map/countries";
 
 const contoursSchema = z.array(z.number().int().min(1).max(60)).min(1).max(4);
@@ -19,7 +21,7 @@ const searchPlacesSchema = z.object({
 });
 
 export type SearchPlacesResult =
-  | { ok: true; places: GeocodeResult[] }
+  | { ok: true; places: GeocodeResult[]; source: "search" | "address" }
   | { ok: false; message: string };
 
 export async function searchPlaces(
@@ -52,7 +54,16 @@ export async function searchPlaces(
       country,
       proximity: parsed.data.proximity,
     });
-    return { ok: true, places };
+    if (places.length > 0) {
+      return { ok: true, places, source: "search" };
+    }
+
+    const addresses = await geocodeAddress(parsed.data.query, {
+      limit: 5,
+      country,
+      proximity: parsed.data.proximity,
+    });
+    return { ok: true, places: addresses, source: "address" };
   } catch (error) {
     await recordApp({
       level: "error",
@@ -116,5 +127,50 @@ export async function loadIsochrone(input: {
       metadata: { operation: "isochrone" },
     });
     return null;
+  }
+}
+
+const nearbyEstablishmentsSchema = coordinatesSchema.extend({
+  category: z.string().trim().min(2).max(60),
+});
+
+export type NearbyEstablishmentsResult =
+  | { ok: true; category: string; label: string; places: PoiPlace[] }
+  | { ok: false; message: string };
+
+/** Same category listing the chat uses for nearby establishments, centered on the locked site. */
+export async function searchNearbyEstablishments(input: {
+  latitude: number;
+  longitude: number;
+  category: string;
+}): Promise<NearbyEstablishmentsResult> {
+  const user = await requireUser();
+  const parsed = nearbyEstablishmentsSchema.safeParse(input);
+  const category = parsed.success ? resolveBusinessCategoryId(parsed.data.category) : null;
+  if (!parsed.success || !category) {
+    return { ok: false, message: "Choose a place category." };
+  }
+
+  try {
+    const result = await getPoiProvider().searchCategory(
+      category,
+      { latitude: parsed.data.latitude, longitude: parsed.data.longitude },
+      15,
+    );
+    return {
+      ok: true,
+      category,
+      label: formatMapboxCategoryLabel(category),
+      places: result.places,
+    };
+  } catch (error) {
+    await recordApp({
+      level: "error",
+      service: "mapbox",
+      error,
+      actorId: user.id,
+      metadata: { operation: "nearby-category" },
+    });
+    return { ok: false, message: "Could not load nearby places. Try again in a moment." };
   }
 }

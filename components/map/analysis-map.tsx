@@ -5,13 +5,23 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import type { GeoJSONSource, Map as MapboxMap, Marker } from "mapbox-gl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { loadIsochrone, lookupPlace } from "@/app/actions/map";
+import { loadIsochrone, lookupPlace, searchNearbyEstablishments } from "@/app/actions/map";
+import { sampleQuestions } from "@/lib/assessment/templates";
 import { MapControls } from "@/components/map/map-controls";
 import { MapLegend } from "@/components/map/map-legend";
+import { NearbyCategoryPicker } from "@/components/map/nearby-category-picker";
 import { loadMapboxGl } from "@/lib/mapbox/client";
 import type { MarkerColors } from "@/lib/map/marker-colors";
-import { DEFAULT_MARKER_COLORS } from "@/lib/map/marker-colors";
-import { markerColor, markerGroupKey, placeSite, type Isochrone, type MapView } from "@/lib/map/schema";
+import { contourColorExpression, DEFAULT_MARKER_COLORS } from "@/lib/map/marker-colors";
+import {
+  CANDIDATE_SITE_ZOOM,
+  markerColor,
+  markerGroupKey,
+  placeSite,
+  type Isochrone,
+  type MapMarker,
+  type MapView,
+} from "@/lib/map/schema";
 import { cn } from "@/lib/utils";
 
 const MAP_STYLE = "mapbox://styles/mapbox/standard";
@@ -35,17 +45,28 @@ const EMPTY = { type: "FeatureCollection" as const, features: [] };
 type AnalysisMapProps = {
   view: MapView;
   markerColors?: MarkerColors;
+  contourColors?: MarkerColors;
   className?: string;
+  businessCategory?: string | null;
+  /** Sends a sample question into the chat. The control is hidden when omitted. */
+  onAsk?: (question: string) => void;
+  askEnabled?: boolean;
   onViewChange?: (view: MapView) => void;
   onMarkerColorChange?: (group: string, color: string) => void;
+  onContourColorChange?: (minute: number, color: string) => void;
 };
 
 export function AnalysisMap({
   view,
   markerColors = DEFAULT_MARKER_COLORS,
+  contourColors = {},
   className,
+  businessCategory = null,
+  onAsk,
+  askEnabled = true,
   onViewChange,
   onMarkerColorChange,
+  onContourColorChange,
 }: AnalysisMapProps) {
   const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -65,7 +86,11 @@ export function AnalysisMap({
   const [isReady, setIsReady] = useState(false);
   const [is3DView, setIs3DView] = useState(false);
   const [lightPreset, setLightPreset] = useState<LightPreset>("day");
-  const [namedKinds, setNamedKinds] = useState<string[]>([]);
+  const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [categoryStatus, setCategoryStatus] = useState<string | null>(null);
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const questionsRef = useRef<HTMLDivElement>(null);
+  const [hiddenNameKeys, setHiddenNameKeys] = useState<string[]>([]);
   const lightPresetRef = useRef<LightPreset>("day");
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
@@ -128,6 +153,102 @@ export function AnalysisMap({
       .catch(() => undefined);
   }, []);
 
+  const patchMarkers = useCallback((next: MapMarker[], focus?: MapView["focus"]) => {
+    const notify = onViewChangeRef.current;
+    if (!notify) return;
+    const current = viewRef.current;
+    const view: MapView = { ...current, markers: next };
+    if (focus) view.focus = focus;
+    notify(view);
+  }, []);
+
+  const renameGroup = useCallback(
+    (group: string, label: string) => {
+      const name = label.trim().slice(0, 40);
+      if (name.length < 2 || name.toLocaleLowerCase() === group) return;
+      const current = viewRef.current;
+      patchMarkers(
+        current.markers.map((marker) =>
+          markerGroupKey(marker) === group ? { ...marker, group: name } : marker,
+        ),
+      );
+      setHiddenNameKeys((keys) => keys.map((key) => (key === group ? name.toLocaleLowerCase() : key)));
+    },
+    [patchMarkers],
+  );
+
+  const renameMarker = useCallback(
+    (target: MapMarker, label: string) => {
+      const name = label.trim().slice(0, 120);
+      if (!name || name === target.label) return;
+      const current = viewRef.current;
+      const markers = current.markers.map((marker) =>
+        sameMarker(marker, target) ? { ...marker, label: name } : marker,
+      );
+      const next: MapView = { ...current, markers };
+      if (target.kind === "site") next.title = name;
+      onViewChangeRef.current?.(next);
+    },
+    [],
+  );
+
+  const moveMarker = useCallback((target: MapMarker, point: MapView["center"]) => {
+    const current = viewRef.current;
+    onViewChangeRef.current?.({
+      ...current,
+      markers: current.markers.map((marker) =>
+        sameMarker(marker, target) ? { ...marker, ...point } : marker,
+      ),
+    });
+  }, []);
+
+  const removeMarker = useCallback((target: MapMarker) => {
+    if (target.kind === "site") return;
+    const current = viewRef.current;
+    onViewChangeRef.current?.({
+      ...current,
+      markers: current.markers.filter((marker) => !sameMarker(marker, target)),
+    });
+  }, []);
+
+  const showCategory = useCallback((categoryId: string) => {
+    const notify = onViewChangeRef.current;
+    if (!notify || categoryBusy) return;
+    const current = viewRef.current;
+    const site = current.markers.find((marker) => marker.kind === "site");
+    const center = site
+      ? { latitude: site.latitude, longitude: site.longitude }
+      : current.center;
+    setCategoryBusy(true);
+    setCategoryStatus("Searching…");
+    void searchNearbyEstablishments({ ...center, category: categoryId })
+      .then((result) => {
+        if (!result.ok) {
+          setCategoryStatus(result.message);
+          return;
+        }
+        const latest = viewRef.current;
+        const key = result.label.toLocaleLowerCase();
+        const kept = latest.markers.filter(
+          (marker) => marker.kind === "site" || markerGroupKey(marker) !== key,
+        );
+        const room = 50 - kept.length;
+        const added: MapMarker[] = result.places.slice(0, Math.max(0, room)).map((place) => ({
+          latitude: place.latitude,
+          longitude: place.longitude,
+          label: place.name,
+          kind: "poi",
+          group: result.label,
+        }));
+        notify({ ...latest, markers: [...kept, ...added] });
+        setCategoryStatus(
+          added.length === 0 ? `No ${result.label.toLocaleLowerCase()} nearby` : null,
+        );
+      })
+      .catch(() => setCategoryStatus("Could not load nearby places."))
+      .finally(() => setCategoryBusy(false));
+  }, [categoryBusy]);
+
   const removeMarkerKind = useCallback((group: string) => {
     const notify = onViewChangeRef.current;
     if (!notify || group === "site") return;
@@ -189,14 +310,14 @@ export function AnalysisMap({
           id: `${ISO_SOURCE}-fill`,
           type: "fill",
           source: ISO_SOURCE,
-          paint: { "fill-color": "#4b90b8", "fill-opacity": 0.18 },
+          paint: { "fill-color": "#4b90b8", "fill-opacity": 0.22 },
         });
         map.addLayer({
           id: `${ISO_SOURCE}-line`,
           type: "line",
           source: ISO_SOURCE,
           paint: {
-            "line-color": ["interpolate", ["linear"], ["get", "contour"], 5, "#1e2b4d", 60, "#4b90b8"],
+            "line-color": "#4b90b8",
             "line-width": 1.5,
           },
         });
@@ -227,6 +348,15 @@ export function AnalysisMap({
       map.off("pitchend", syncFromMap);
     };
   }, [isReady]);
+
+  useEffect(() => {
+    if (!questionsOpen) return;
+    function closeOnOutside(event: MouseEvent) {
+      if (!questionsRef.current?.contains(event.target as Node)) setQuestionsOpen(false);
+    }
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [questionsOpen]);
 
   function chooseLight(preset: LightPreset) {
     lightPresetRef.current = preset;
@@ -297,9 +427,18 @@ export function AnalysisMap({
     markersRef.current = ordered.map((item) => {
       const isSite = item.kind === "site";
       const color = markerColor(item, markerColors);
-      const popup = new mapboxgl.Popup({ offset: isSite ? 24 : 16, closeButton: false }).setText(item.label);
+      const popup = new mapboxgl.Popup({ offset: isSite ? 24 : 16, closeButton: true, closeOnClick: true }).setDOMContent(
+        markerNameEditor(item, {
+          onRename: (label) => renameMarker(item, label),
+          onRemove: isSite ? undefined : () => removeMarker(item),
+        }),
+      );
+      popup.on("open", () => {
+        const field = popup.getElement()?.querySelector("input");
+        if (field instanceof HTMLInputElement) field.select();
+      });
       const marker = new mapboxgl.Marker(
-        namedKinds.includes(markerGroupKey(item))
+        !hiddenNameKeys.includes(markerGroupKey(item))
           ? { element: namedMarkerElement(color, item.label, isSite), anchor: "center" }
           : { color, scale: isSite ? 1.45 : 0.95 },
       )
@@ -307,11 +446,13 @@ export function AnalysisMap({
         .setPopup(popup)
         .addTo(map);
       marker.getElement().style.zIndex = isSite ? "4" : "1";
-      if (isSite && onViewChangeRef.current) {
+      if (onViewChangeRef.current) {
         marker.setDraggable(true);
         marker.on("dragend", () => {
           const { lng, lat } = marker.getLngLat();
-          moveSitePinRef.current({ latitude: lat, longitude: lng });
+          const point = { latitude: lat, longitude: lng };
+          if (isSite) moveSitePinRef.current(point);
+          else moveMarker(item, point);
         });
       }
       return marker;
@@ -323,7 +464,12 @@ export function AnalysisMap({
       features: showRadius && view.radiusMeters ? [circlePolygon(view.center, view.radiusMeters)] : [],
     });
 
+    const siteMarker = view.markers.find((marker) => marker.kind === "site");
     const frameKey = JSON.stringify({
+      center: [view.center.latitude, view.center.longitude],
+      site: siteMarker
+        ? [siteMarker.latitude, siteMarker.longitude, siteMarker.label]
+        : null,
       markers: view.markers
         .filter((marker) => marker.kind !== "site")
         .map((marker) => [marker.kind, marker.label, marker.latitude, marker.longitude]),
@@ -338,7 +484,7 @@ export function AnalysisMap({
     if (view.focus) {
       map.flyTo({
         center: [view.focus.longitude, view.focus.latitude],
-        zoom: 17,
+        zoom: CANDIDATE_SITE_ZOOM,
         duration: 800,
       });
       const match = markersRef.current.find((marker) => {
@@ -353,6 +499,16 @@ export function AnalysisMap({
     }
 
     if (view.isochrone) return;
+
+    const extraMarkers = view.markers.filter((marker) => marker.kind !== "site");
+    if (siteMarker && extraMarkers.length === 0 && !showRadius) {
+      map.flyTo({
+        center: [view.center.longitude, view.center.latitude],
+        zoom: Math.max(view.zoom, CANDIDATE_SITE_ZOOM),
+        duration: 800,
+      });
+      return;
+    }
 
     const points = [view.center, ...view.markers];
     if (points.length > 1 || showRadius) {
@@ -371,7 +527,7 @@ export function AnalysisMap({
         duration: 800,
       });
     }
-  }, [isReady, markerColors, namedKinds, view]);
+  }, [isReady, markerColors, hiddenNameKeys, moveMarker, removeMarker, renameMarker, view]);
 
   useEffect(() => {
     const current = mapRef.current;
@@ -427,6 +583,16 @@ export function AnalysisMap({
     };
   }, [isReady, requestKey, view.center.latitude, view.center.longitude, view.isochrone]);
 
+  useEffect(() => {
+    const map = mapRef.current?.map;
+    const minutes = view.isochrone?.contoursMinutes ?? [];
+    if (!isReady || !map || minutes.length === 0) return;
+    const expression = contourColorExpression(minutes, contourColors);
+    if (!map.getLayer(`${ISO_SOURCE}-fill`)) return;
+    map.setPaintProperty(`${ISO_SOURCE}-fill`, "fill-color", expression);
+    map.setPaintProperty(`${ISO_SOURCE}-line`, "line-color", expression);
+  }, [contourColors, isReady, view.isochrone?.contoursMinutes]);
+
   if (!token) {
     return (
       <div className={cn("flex items-center justify-center bg-surface-container-low p-6 text-center text-xs text-slate", className)}>
@@ -441,15 +607,19 @@ export function AnalysisMap({
       {onViewChange ? (
         <div className="absolute top-3 left-3 z-10 flex w-[min(16rem,calc(100%-4.5rem))] flex-col gap-2">
           <MapControls isLoading={isLoading} onIsochroneChange={updateIsochrone} view={view} />
+          <NearbyCategoryPicker busy={categoryBusy} onSelect={showCategory} status={categoryStatus} />
           <MapLegend
             colors={markerColors}
+            contourColors={contourColors}
             onColorChange={onMarkerColorChange}
-            namedKinds={namedKinds}
+            onContourColorChange={onContourColorChange}
+            hiddenNameKeys={hiddenNameKeys}
             onRemoveContour={removeContour}
             onRemoveKind={removeMarkerKind}
-            onToggleNames={(kind) =>
-              setNamedKinds((current) =>
-                current.includes(kind) ? current.filter((item) => item !== kind) : [...current, kind],
+            onRenameGroup={renameGroup}
+            onToggleNames={(key) =>
+              setHiddenNameKeys((current) =>
+                current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
               )
             }
             view={view}
@@ -458,6 +628,23 @@ export function AnalysisMap({
       ) : null}
       {isReady ? (
         <div className="absolute right-3 bottom-8 z-10 flex flex-col items-end gap-2">
+          {MAP_SUPPORTS_3D ? (
+            <button
+              aria-pressed={is3DView}
+              className={cn(
+                "flex items-center gap-1.5 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-primary shadow-level-1 backdrop-blur transition-colors hover:bg-surface-container-low",
+                is3DView && "border-sky/30 bg-secondary-container/80 text-on-secondary-container",
+              )}
+              onClick={toggle3DView}
+              title={is3DView ? "Return to flat map view" : "Tilt map to see buildings in 3D"}
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[16px]">
+                {is3DView ? "map" : "3d_rotation"}
+              </span>
+              {is3DView ? "2D map" : "3D view"}
+            </button>
+          ) : null}
           <div
             aria-label="Time of day"
             className="flex overflow-hidden rounded-lg border border-primary/10 bg-white/95 shadow-level-1 backdrop-blur"
@@ -480,22 +667,45 @@ export function AnalysisMap({
               </button>
             ))}
           </div>
-          {MAP_SUPPORTS_3D ? (
-            <button
-              aria-pressed={is3DView}
-              className={cn(
-                "flex items-center gap-1.5 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-primary shadow-level-1 backdrop-blur transition-colors hover:bg-surface-container-low",
-                is3DView && "border-sky/30 bg-secondary-container/80 text-on-secondary-container",
-              )}
-              onClick={toggle3DView}
-              title={is3DView ? "Return to flat map view" : "Tilt map to see buildings in 3D"}
-              type="button"
-            >
-              <span className="material-symbols-outlined text-[16px]">
-                {is3DView ? "map" : "3d_rotation"}
-              </span>
-              {is3DView ? "2D map" : "3D view"}
-            </button>
+          {onAsk ? (
+            <div className="relative" ref={questionsRef}>
+              {questionsOpen ? (
+                <div className="absolute right-0 bottom-full mb-2 flex h-[min(36rem,calc(100dvh-8rem))] w-80 flex-col overflow-hidden rounded-lg border border-primary/10 bg-white/95 shadow-level-2 backdrop-blur">
+                  <p className="shrink-0 border-b border-primary/8 px-3 py-2 text-[10px] font-semibold tracking-widest text-outline uppercase">
+                    Sample questions
+                  </p>
+                  <div className="sample-questions-scroll min-h-0 flex-1 overflow-y-scroll overscroll-contain pr-1">
+                    {sampleQuestions(businessCategory).map((item, index) => (
+                      <button
+                        className="flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-xs leading-snug text-primary hover:bg-surface-container-low disabled:pointer-events-none disabled:opacity-50"
+                        disabled={!askEnabled}
+                        key={item.id}
+                        onClick={() => {
+                          onAsk(item.question);
+                          setQuestionsOpen(false);
+                        }}
+                        type="button"
+                      >
+                        <span className="w-5 shrink-0 tabular-nums text-outline">{index + 1}.</span>
+                        <span>{item.question}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <button
+                aria-expanded={questionsOpen}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-primary shadow-level-1 backdrop-blur transition-colors hover:bg-surface-container-low",
+                  questionsOpen && "border-sky/30 bg-secondary-container/80 text-on-secondary-container",
+                )}
+                onClick={() => setQuestionsOpen((open) => !open)}
+                type="button"
+              >
+                <span className="material-symbols-outlined text-[16px]">quiz</span>
+                Sample questions
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -506,6 +716,66 @@ export function AnalysisMap({
       ) : null}
     </div>
   );
+}
+
+function sameMarker(a: MapMarker, b: MapMarker) {
+  return (
+    a.kind === b.kind &&
+    a.label === b.label &&
+    a.group === b.group &&
+    a.latitude === b.latitude &&
+    a.longitude === b.longitude
+  );
+}
+
+function markerNameEditor(
+  item: MapMarker,
+  actions: { onRename: (label: string) => void; onRemove?: () => void },
+) {
+  const form = document.createElement("form");
+  form.style.display = "flex";
+  form.style.alignItems = "center";
+  form.style.gap = "6px";
+  form.style.minWidth = "160px";
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    actions.onRename(input.value);
+  });
+
+  const input = document.createElement("input");
+  input.value = item.label;
+  input.maxLength = 120;
+  input.setAttribute("aria-label", "Place name");
+  input.style.flex = "1";
+  input.style.minWidth = "0";
+  input.style.border = "1px solid rgba(30, 43, 77, 0.2)";
+  input.style.borderRadius = "6px";
+  input.style.padding = "4px 6px";
+  input.style.fontSize = "12px";
+  input.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+  });
+  input.addEventListener("blur", () => actions.onRename(input.value));
+  form.append(input);
+
+  if (actions.onRemove) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.style.border = "0";
+    remove.style.background = "transparent";
+    remove.style.color = "#1e2b4d";
+    remove.style.fontSize = "11px";
+    remove.style.fontWeight = "600";
+    remove.style.cursor = "pointer";
+    remove.addEventListener("click", (event) => {
+      event.preventDefault();
+      actions.onRemove?.();
+    });
+    form.append(remove);
+  }
+
+  return form;
 }
 
 function namedMarkerElement(color: string, label: string, prominent: boolean) {

@@ -30,6 +30,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "echarts": "^6.1.0",
+    "fflate": "^0.8.3",
     "lucide-react": "^1.66.0",
     "mapbox-gl": "^3.34.1",
     "next": "16.4.3",
@@ -41,6 +42,7 @@
     "sonner": "^2.0.8",
     "streamdown": "^2.7.1",
     "tailwind-merge": "^3.7.0",
+    "unpdf": "^2.1.0",
     "use-stick-to-bottom": "^1.1.6",
     "zod": "^4.6.7"
   },

@@ -19,3 +19,19 @@ export const DEFAULT_MARKER_COLORS: Record<MapMarker["kind"], string> = {
 };
 
 export type MarkerColors = Record<string, string>;
+
+/** Shorter travel times use the darker end so nested rings stay distinct. */
+export const DEFAULT_CONTOUR_COLORS = ["#1e2b4d", "#1d4ed8", "#0891b2", "#4b90b8"] as const;
+
+export function contourColor(minute: number, minutes: number[], colors: MarkerColors) {
+  const chosen = colors[String(minute)];
+  if (chosen) return chosen;
+  const index = [...minutes].sort((a, b) => a - b).indexOf(minute);
+  return DEFAULT_CONTOUR_COLORS[Math.max(0, index) % DEFAULT_CONTOUR_COLORS.length];
+}
+
+/** Mapbox match expression: one color per contour minute. */
+export function contourColorExpression(minutes: number[], colors: MarkerColors) {
+  const pairs = minutes.flatMap((minute) => [minute, contourColor(minute, minutes, colors)]);
+  return ["match", ["get", "contour"], ...pairs, DEFAULT_CONTOUR_COLORS[0]] as const;
+}

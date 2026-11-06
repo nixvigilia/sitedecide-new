@@ -26,6 +26,28 @@
   display: none;
 }
 
+.sample-questions-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #75777f transparent;
+}
+
+.sample-questions-scroll::-webkit-scrollbar {
+  display: block;
+  width: 10px;
+}
+
+.sample-questions-scroll::-webkit-scrollbar-thumb {
+  background: #75777f;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.sample-questions-scroll::-webkit-scrollbar-track {
+  background: #e6eeff;
+  border-radius: 999px;
+}
+
 @theme inline {
   --color-surface: #f8f9ff;
   --color-surface-dim: #ccdbf3;

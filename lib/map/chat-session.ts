@@ -1,4 +1,5 @@
-import { findBusinessCategory, type BusinessCategoryId } from "@/lib/map/categories";
+import { parseOperatingModel, type OperatingModel } from "@/lib/assessment/operating-model";
+import { resolveBusinessCategoryId, type BusinessCategoryId } from "@/lib/map/categories";
 import { mapViewSchema, type MapView } from "@/lib/map/schema";
 
 export function parseChatMapState(value: unknown): MapView | null {
@@ -7,5 +8,9 @@ export function parseChatMapState(value: unknown): MapView | null {
 }
 
 export function parseChatBusinessCategory(value: string | null | undefined): BusinessCategoryId | null {
-  return findBusinessCategory(value)?.id ?? null;
+  return resolveBusinessCategoryId(value);
+}
+
+export function parseChatOperatingModel(value: unknown): OperatingModel | null {
+  return parseOperatingModel(value);
 }

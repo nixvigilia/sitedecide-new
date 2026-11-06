@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { purgeLogs } from "@/app/actions/admin";
+import { PurgeLogsButton } from "@/components/admin/purge-logs-button";
 import { AdminPageFallback } from "@/components/admin/admin-shell";
 import { formatTimestamp, toneClass } from "@/components/admin/format";
 import { Button } from "@/components/ui/button";
@@ -120,14 +120,12 @@ async function MonitoringOverviewContent({
         />
       </section>
 
-      <form action={purgeLogs}>
-        <Button type="submit" variant="outline">
-          Purge expired logs
-        </Button>
+      <div>
+        <PurgeLogsButton />
         <p className="mt-2 text-xs text-outline">
           Audit logs older than 365 days, security events older than 180 days, and application logs older than 30 days.
         </p>
-      </form>
+      </div>
     </div>
   );
 }

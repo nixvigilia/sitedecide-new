@@ -83,6 +83,8 @@ export const sourceSchema = z.object({
 
 export const siteAssessmentSchema = z.object({
   methodologyVersion: z.string(),
+  /** Omitted on assessments saved before the current template set. */
+  templateRevision: z.string().optional(),
   templateId: z.string(),
   templateLabel: z.string(),
   site: z.object({ label: z.string(), latitude: z.number(), longitude: z.number() }),

@@ -5,6 +5,7 @@ import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 import { Message } from "@/components/chat/message";
 import { isToolPart } from "@/components/chat/tool-part";
+import { WorkingOnAnswer } from "@/components/chat/working-on-answer";
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
 import type { MapView } from "@/lib/map/schema";
 
@@ -24,17 +25,21 @@ export function Messages({ chatId, messages, status, votes, onShowMap }: Message
   return (
     <StickToBottom className="relative min-h-0 flex-1 overflow-y-auto" initial="instant" resize="smooth">
       <StickToBottom.Content className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
-        {messages.map((message, index) => (
-          <Message
-            chatId={chatId}
-            initialVote={votes[message.id]}
-            isStreaming={status === "streaming" && index === messages.length - 1}
-            key={message.id}
-            message={message}
-            onShowMap={onShowMap}
-          />
-        ))}
-        {waitingOnReply ? <WorkingOnAnswer /> : null}
+        {messages.map((message, index) => {
+          const isLast = index === messages.length - 1;
+          return (
+            <Message
+              chatId={chatId}
+              initialVote={votes[message.id]}
+              isStreaming={status === "streaming" && isLast}
+              key={message.id}
+              message={message}
+              onShowMap={onShowMap}
+              showWorkingPlaceholder={waitingOnReply && message.role === "assistant" && isLast}
+            />
+          );
+        })}
+        {waitingOnReply && lastMessage?.role !== "assistant" ? <WorkingOnAnswer /> : null}
       </StickToBottom.Content>
       <ScrollToBottomButton />
     </StickToBottom>
@@ -47,20 +52,6 @@ function hasVisibleReply(message: SiteDecideUIMessage | undefined) {
     if (part.type === "text") return part.text.trim().length > 0;
     return isToolPart(part) && part.type !== "tool-webSearch" && part.state === "output-available";
   });
-}
-
-function WorkingOnAnswer() {
-  return (
-    <div className="flex gap-3">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary-fixed text-on-secondary-container">
-        <span className="material-symbols-outlined animate-pulse text-[16px]">insights</span>
-      </div>
-      <div className="rounded-xl border border-sky/25 bg-sky/8 px-3 py-2 text-sm text-primary">
-        <p className="font-semibold">Working on your answer</p>
-        <p className="mt-0.5 text-xs text-slate">Checking the site. This can take a moment.</p>
-      </div>
-    </div>
-  );
 }
 
 function ScrollToBottomButton() {

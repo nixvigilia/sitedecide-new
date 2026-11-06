@@ -21,18 +21,15 @@ export function AnalysisCard({ analysis }: { analysis: AnalysisSummary }) {
         <p className="line-clamp-2 text-xs text-slate">{analysis.summary}</p>
       ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
-        {status && status.scored.length > 0 ? (
+        {status?.hasBrief ? (
           <span className="rounded bg-secondary-fixed px-1.5 py-0.5 text-[10px] font-semibold text-on-secondary-fixed-variant">
-            Assessed: {status.scored.join(", ")}
+            Location brief
           </span>
         ) : (
           <span className="rounded bg-surface-container px-1.5 py-0.5 text-[10px] font-semibold text-outline">
-            Not assessed
+            No brief yet
           </span>
         )}
-        {status && status.insufficientCount > 0 ? (
-          <span className="text-[10px] text-outline">{status.insufficientCount} need more data</span>
-        ) : null}
       </div>
       <p className="mt-auto text-[11px] text-outline">
         Saved {formatDate(analysis.createdAt)}

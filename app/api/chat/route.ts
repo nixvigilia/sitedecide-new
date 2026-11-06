@@ -12,10 +12,18 @@ import { z } from "zod";
 
 import { buildLocationAdviserInstructions } from "@/lib/ai/agents/location-adviser";
 import { latestAssessment } from "@/lib/assessment/from-messages";
+import { latestSiteContext } from "@/lib/site-context/from-messages";
+import {
+  latestDemographicsResearch,
+  latestMarketResearch,
+  messageAsksForDemographics,
+  otherSiteDemographicsNote,
+} from "@/lib/ai/research-from-messages";
 import { titleWriterInstructions } from "@/lib/ai/agents/title-writer";
 import { getChatModel } from "@/lib/ai/models";
 import { createSiteDecideTools } from "@/lib/ai/tools";
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
+import { notifyAiBudgetIfNeeded } from "@/lib/ai/notify-budget-if-needed";
 import { getAiChatProvider } from "@/lib/ai/provider";
 import { getSessionUser } from "@/lib/auth";
 import {
@@ -28,8 +36,9 @@ import {
 } from "@/lib/data/chat";
 import { parseChatMapState } from "@/lib/map/chat-session";
 import { countUserMessagesSince, findMessagesForChat, saveChatMessages } from "@/lib/data/message";
-import { findBusinessCategory } from "@/lib/map/categories";
+import { resolveBusinessCategoryId } from "@/lib/map/categories";
 import { latestMapView } from "@/lib/map/from-messages";
+import { operatingModelSchema, parseOperatingModel } from "@/lib/assessment/operating-model";
 import { mapViewSchema } from "@/lib/map/schema";
 import {
   CHAT_RATE_WINDOW_MS,
@@ -46,9 +55,10 @@ const requestSchema = z.object({
   mapView: mapViewSchema.nullable().optional(),
   businessCategory: z
     .string()
-    .max(60)
+    .max(80)
     .optional()
-    .transform((value) => findBusinessCategory(value)?.id ?? undefined),
+    .transform((value) => resolveBusinessCategoryId(value) ?? undefined),
+  operatingModel: operatingModelSchema.nullable().optional(),
   message: z.object({
     id: z.string().min(1).max(128),
     role: z.literal("user"),
@@ -92,7 +102,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request" }, { status: 400 });
   }
 
-  const { id: chatId, message, mapView: clientMapView, businessCategory } = parsed.data;
+  const { id: chatId, message, mapView: clientMapView, businessCategory, operatingModel } = parsed.data;
   const userText = message.parts.map((part) => part.text).join("\n").trim();
 
   const since = new Date(Date.now() - CHAT_RATE_WINDOW_MS);
@@ -122,6 +132,7 @@ export async function POST(request: Request) {
       title: provisionalTitle(userText),
       mapState: clientMapView ?? undefined,
       businessCategoryId: businessCategory ?? null,
+      operatingModel: operatingModel ?? undefined,
     });
     await recordAudit({
       action: "chat.created",
@@ -134,6 +145,7 @@ export async function POST(request: Request) {
     await updateChatMapSessionForUser(chatId, user.id, {
       mapState: clientMapView,
       businessCategoryId: businessCategory ?? null,
+      operatingModel: operatingModel ?? null,
     });
     await recordAudit({
       action: "chat.map_session.update",
@@ -148,14 +160,25 @@ export async function POST(request: Request) {
   const mapView =
     clientMapView != null ? clientMapView : persistedMap ?? latestMapView(previousMessages as SiteDecideUIMessage[]);
   const activeBusinessCategory = businessCategory ?? existingChat?.businessCategoryId ?? null;
+  const activeOperatingModel = operatingModel ?? parseOperatingModel(existingChat?.operatingModel);
   const lockedSite = mapView?.markers.find((marker) => marker.kind === "site") ?? null;
   const tools = createSiteDecideTools({
     userId: user.id,
     chatId,
     lockedMap: mapView,
     businessCategoryId: activeBusinessCategory,
+    operatingModel: activeOperatingModel,
     previousAssessment: lockedSite
       ? latestAssessment(previousMessages as SiteDecideUIMessage[], lockedSite)
+      : null,
+    previousSiteContext: lockedSite
+      ? latestSiteContext(previousMessages as SiteDecideUIMessage[], lockedSite)
+      : null,
+    previousResearch: lockedSite
+      ? latestDemographicsResearch(previousMessages as SiteDecideUIMessage[], lockedSite)
+      : null,
+    previousMarket: lockedSite
+      ? latestMarketResearch(previousMessages as SiteDecideUIMessage[], lockedSite)
       : null,
   });
   let messages: SiteDecideUIMessage[];
@@ -182,14 +205,26 @@ export async function POST(request: Request) {
 
   await saveChatMessages(chatId, [message]);
 
-  const instructions = buildLocationAdviserInstructions(mapView, activeBusinessCategory);
+  const previousResearchSite = latestDemographicsResearch(previousMessages as SiteDecideUIMessage[])?.site ?? null;
+  const instructions = buildLocationAdviserInstructions(
+    mapView,
+    activeBusinessCategory,
+    lockedSite ? otherSiteDemographicsNote(previousResearchSite, lockedSite) : null,
+    activeOperatingModel,
+  );
 
   const result = streamText({
     model: getChatModel(),
     instructions,
     messages: await convertToModelMessages(messages, { tools }),
     tools,
-    stopWhen: isStepCount(8),
+    stopWhen: isStepCount(12),
+    prepareStep: ({ stepNumber }) => {
+      if (stepNumber === 0 && lockedSite && messageAsksForDemographics(userText)) {
+        return { toolChoice: { type: "tool", toolName: "researchDemographics" } };
+      }
+      return {};
+    },
   });
 
   // Finish and persist the response even if the client disconnects.
@@ -213,6 +248,7 @@ export async function POST(request: Request) {
         });
       },
       onError: (error) => {
+        void notifyAiBudgetIfNeeded(error, { chatId });
         void recordApp({
           level: "error",
           service: "llm",
@@ -247,6 +283,7 @@ async function generateChatTitle(chatId: string, userId: string, text: string) {
       await updateChatTitleForUser(chatId, userId, cleaned);
     }
   } catch (error) {
+    void notifyAiBudgetIfNeeded(error, { chatId });
     await recordApp({
       level: "error",
       service: "chat.title",

@@ -71,6 +71,39 @@ export async function reverseGeocode(point: Coordinates): Promise<GeocodeResult 
   return data.features[0] ? toGeocodeResult(data.features[0], "Dropped pin") : null;
 }
 
+export type AdminArea = {
+  countryCode: string | null;
+  country: string | null;
+  /** Most specific first: district, place, region. */
+  names: string[];
+  label: string | null;
+};
+
+/** Country and administrative names around a point, for routing to country data providers. */
+export async function reverseGeocodeAdmin(point: Coordinates): Promise<AdminArea | null> {
+  const data = await mapboxGet<{ features: GeoJsonFeature[] }>("/search/geocode/v6/reverse", {
+    longitude: String(point.longitude),
+    latitude: String(point.latitude),
+    limit: "1",
+  });
+  const feature = data.features[0];
+  if (!feature) return null;
+  const context = (feature.properties.context ?? {}) as Record<string, { name?: unknown; country_code?: unknown }>;
+  const name = (key: string) => (typeof context[key]?.name === "string" ? (context[key].name as string) : null);
+  const country = name("country");
+  const countryCode =
+    typeof context.country?.country_code === "string" ? context.country.country_code.toUpperCase() : null;
+  const names = [name("locality"), name("district"), name("place"), name("region")].filter(
+    (value): value is string => !!value,
+  );
+  return {
+    countryCode,
+    country,
+    names: [...new Set(names)],
+    label: [name("place"), name("region"), country].filter(Boolean).join(", ") || null,
+  };
+}
+
 export async function geocodePlace(
   query: string,
   options: PlaceSearchOptions = {},
@@ -86,6 +119,32 @@ export async function geocodePlace(
 
   const data = await mapboxGet<{ features: GeoJsonFeature[] }>(
     "/search/searchbox/v1/forward",
+    params,
+  );
+
+  return data.features.map((feature) => toGeocodeResult(feature, query));
+}
+
+/**
+ * Geocoding v6 forward. Used when Search Box returns nothing: addresses,
+ * postal codes, neighborhoods, and coordinates.
+ */
+export async function geocodeAddress(
+  query: string,
+  options: PlaceSearchOptions = {},
+): Promise<GeocodeResult[]> {
+  const params: Record<string, string> = {
+    q: query,
+    limit: String(options.limit ?? 5),
+    autocomplete: "true",
+  };
+  if (options.country) params.country = options.country.toLowerCase();
+  if (options.proximity) {
+    params.proximity = `${options.proximity.longitude},${options.proximity.latitude}`;
+  }
+
+  const data = await mapboxGet<{ features: GeoJsonFeature[] }>(
+    "/search/geocode/v6/forward",
     params,
   );
 
@@ -154,7 +213,7 @@ export async function searchCategoryNear(
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
-function haversineMeters(a: Coordinates, b: Coordinates) {
+export function haversineMeters(a: Coordinates, b: Coordinates) {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const earthRadius = 6_371_000;
   const dLat = toRad(b.latitude - a.latitude);

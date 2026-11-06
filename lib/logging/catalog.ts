@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   "chat.vote",
   "chat.message.completed",
   "analysis.created",
+  "analysis.updated",
   "analysis.deleted",
   "account.preference.update",
   "admin.role.grant",

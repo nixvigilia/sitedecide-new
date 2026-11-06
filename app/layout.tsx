@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
+
+import { AppToaster } from "@/components/ui/toaster";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-plus-jakarta",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const jetbrains = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 const siteDescription =
@@ -34,15 +42,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={plusJakarta.variable}>
+    <html lang="en" className={`${inter.variable} ${jetbrains.variable}`}>
       <head>
         <link
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full bg-white font-body-md text-body-md text-slate antialiased selection:bg-secondary-fixed selection:text-primary">
+      <body className="min-h-full bg-surface font-sans text-body-md text-on-surface antialiased selection:bg-brand-100 selection:text-navy-900">
         {children}
+        <AppToaster />
       </body>
     </html>
   );

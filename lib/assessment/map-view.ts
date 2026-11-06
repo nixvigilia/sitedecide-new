@@ -13,6 +13,15 @@ export function assessmentMapView(assessment: SiteAssessment): MapView {
     kind: "competitor",
     group: assessment.direct.label.slice(0, 40),
   }));
+  const indirect: MapMarker[] = assessment.indirect.flatMap((group) =>
+    group.nearest.slice(0, MAX_DEMAND_MARKERS_PER_GROUP).map((place) => ({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      label: place.name,
+      kind: "competitor" as const,
+      group: group.label.slice(0, 40),
+    })),
+  );
   const demand: MapMarker[] = assessment.demand.flatMap((group) =>
     group.nearest.slice(0, MAX_DEMAND_MARKERS_PER_GROUP).map((place) => ({
       latitude: place.latitude,
@@ -35,26 +44,37 @@ export function assessmentMapView(assessment: SiteAssessment): MapView {
     title: site.label.slice(0, 120),
     center: { latitude: site.latitude, longitude: site.longitude },
     zoom: 15,
-    markers: [siteMarker, ...competitors, ...demand].slice(0, 50),
+    markers: [siteMarker, ...competitors, ...indirect, ...demand].slice(0, 50),
     isochrone: firstArea ? { profile: firstArea.profile, contoursMinutes: [firstArea.minutes] } : undefined,
   };
 }
 
-/** Counts within 1 km for the chart, taken from the same assessment the panel shows. */
+const DISTANCE_BANDS = [
+  { label: "0–500 m", radius: 500 },
+  { label: "500 m–1 km", radius: 1_000 },
+  { label: "1–3 km", radius: 3_000 },
+] as const;
+
+/** Observed direct-competitor listings in non-overlapping distance bands. Not a complete market total. */
 export function assessmentChartSpec(assessment: SiteAssessment) {
-  const groups = [assessment.direct, ...assessment.indirect, ...assessment.demand]
-    .filter((group) => group.retrieved)
-    .slice(0, 12);
-  if (groups.length < 2) return null;
+  const group = assessment.direct;
+  if (!group.retrieved) return null;
+  const slices = DISTANCE_BANDS.flatMap((band, index) => {
+    const innerRadius = index === 0 ? 0 : DISTANCE_BANDS[index - 1].radius;
+    const beyondListing =
+      group.completeWithinMeters !== null && innerRadius >= group.completeWithinMeters;
+    if (beyondListing) return [];
+    const outer = group.bands.find((item) => item.radiusMeters === band.radius);
+    const inner = group.bands.find((item) => item.radiusMeters === innerRadius);
+    return [{ label: band.label, count: Math.max(0, (outer?.count ?? 0) - (inner?.count ?? 0)) }];
+  });
+  if (slices.length < 2 || slices.every((slice) => slice.count === 0)) return null;
+  const minimum = group.capped || group.bands.some((band) => band.atLeast);
   return {
-    title: "Listed places within 1 km",
+    title: `${group.label} by distance`.slice(0, 80),
     kind: "bar" as const,
-    categories: groups.map((group) => group.label.slice(0, 40)),
-    series: [
-      {
-        name: "Within 1 km",
-        values: groups.map((group) => group.bands.find((band) => band.radiusMeters === 1_000)?.count ?? 0),
-      },
-    ],
+    categories: slices.map((slice) => slice.label),
+    series: [{ name: minimum ? "At least this many" : "Listed", values: slices.map((slice) => slice.count) }],
+    unit: minimum ? "minimum" : "listed",
   };
 }

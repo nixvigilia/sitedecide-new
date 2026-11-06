@@ -3,21 +3,25 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Composer } from "@/components/chat/composer";
 import { EmptyState } from "@/components/chat/empty-state";
-import { SiteSetup } from "@/components/chat/site-setup";
+import { SiteSetup, type PlaceResult } from "@/components/chat/site-setup";
 import { Messages } from "@/components/chat/messages";
 import { notifyChatsChanged } from "@/components/dashboard/chat-events";
 import { MapPanel } from "@/components/map/map-panel";
 import { saveChatMapSession } from "@/app/actions/chat";
 import { setUserSearchCountry } from "@/app/actions/profile";
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
+import { latestAssessment } from "@/lib/assessment/from-messages";
+import type { OperatingModel } from "@/lib/assessment/operating-model";
 import type { BusinessCategoryId } from "@/lib/map/categories";
 import { findBusinessCategory } from "@/lib/map/categories";
 import type { IsoCountryCode } from "@/lib/map/countries";
 import { latestMapView } from "@/lib/map/from-messages";
 import { overlayOnLockedSite, placeSite, STARTER_MAP_VIEW, type MapView } from "@/lib/map/schema";
+import { withArticle } from "@/lib/utils";
 
 function setupDetail(
   siteLabel: string | null,
@@ -26,16 +30,16 @@ function setupDetail(
 ) {
   const business = findBusinessCategory(businessCategory);
   if (siteLabel && country && business) {
-    return `${siteLabel} is locked for a ${business.label.toLowerCase()}. Ask about reach, competitors, or whether it fits.`;
+    return `${siteLabel} is locked for ${withArticle(business.label.toLowerCase())}. Ask about reach, competitors, or whether it fits.`;
   }
   const missing: string[] = [];
   if (!country) missing.push("a country");
   if (!business) missing.push("a business type");
   if (!siteLabel) missing.push("a location");
   if (missing.length === 3) {
-    return "Set the country, the kind of business, and the place. Chat opens after that.";
+    return "Set the country, business type, and location, then click Continue to lock the site on the map.";
   }
-  return `Add ${missing.join(" and ")} to start the conversation.`;
+  return `Add ${missing.join(" and ")}, then click Continue.`;
 }
 
 type ChatProps = {
@@ -46,6 +50,7 @@ type ChatProps = {
   initialSearchCountry?: IsoCountryCode | null;
   initialMapView?: MapView | null;
   initialBusinessCategory?: BusinessCategoryId | null;
+  initialOperatingModel?: OperatingModel | null;
 };
 
 const transport = new DefaultChatTransport<SiteDecideUIMessage>({
@@ -56,6 +61,7 @@ const transport = new DefaultChatTransport<SiteDecideUIMessage>({
       message: messages.at(-1),
       mapView: body?.mapView ?? null,
       businessCategory: body?.businessCategory ?? null,
+      operatingModel: body?.operatingModel ?? null,
     },
   }),
 });
@@ -67,6 +73,7 @@ export function Chat({
   initialSearchCountry = null,
   initialMapView = null,
   initialBusinessCategory = null,
+  initialOperatingModel = null,
 }: ChatProps) {
   const [persistedChatId, setPersistedChatId] = useState(chatId);
   const [isMapOpen, setIsMapOpen] = useState(false);
@@ -111,25 +118,50 @@ export function Chat({
   const [businessCategory, setBusinessCategory] = useState<BusinessCategoryId | null>(
     initialBusinessCategory,
   );
+  const [operatingModel, setOperatingModel] = useState<OperatingModel | null>(initialOperatingModel);
+  const initialSiteLocked = Boolean(
+    initialMapView?.markers.some((marker) => marker.kind === "site"),
+  );
+  const [setupComplete, setSetupComplete] = useState(
+    () => initialMessages.length > 0 || initialSiteLocked,
+  );
+  const [draftPlace, setDraftPlace] = useState<PlaceResult | null>(null);
+  const [mapFocusGeneration, setMapFocusGeneration] = useState(0);
   const businessCategoryRef = useRef(businessCategory);
   businessCategoryRef.current = businessCategory;
-  const chatReady = Boolean(siteLabel && searchCountry && businessCategory);
-  const showSetup = messages.length === 0 && !chatReady;
+  const operatingModelRef = useRef(operatingModel);
+  operatingModelRef.current = operatingModel;
+  const chatReady =
+    setupComplete && Boolean(siteLabel && searchCountry && businessCategory && (operatingModel || initialSiteLocked));
+  const chatStarted = messages.length > 0;
+  const hasAssessment = Boolean(latestAssessment(messages));
+  const showSetup = messages.length === 0 && !setupComplete;
   const mapView = localView ?? STARTER_MAP_VIEW;
 
   function handleCountry(code: IsoCountryCode) {
     setSearchCountry(code);
-    void setUserSearchCountry(code).catch(() => undefined);
+    void setUserSearchCountry(code)
+      .then(() => toast.success("Search country updated."))
+      .catch(() => toast.error("Couldn't update the search country."));
   }
 
-  function persistMapSession(nextView: MapView | null, nextBusiness: BusinessCategoryId | null) {
+  function persistMapSession(
+    nextView: MapView | null,
+    nextBusiness: BusinessCategoryId | null,
+    nextModel: OperatingModel | null = operatingModelRef.current,
+  ) {
     const id = persistedChatId;
     if (!id) return;
     void saveChatMapSession({
       chatId: id,
       mapView: nextView,
       businessCategory: nextBusiness,
-    }).catch(() => undefined);
+      operatingModel: nextModel,
+    })
+      .then((result) => {
+        if (!result.ok) toast.error("Couldn't save the site.");
+      })
+      .catch(() => toast.error("Couldn't save the site."));
   }
 
   function lockPlace(place: { latitude: number; longitude: number; name: string; fullAddress: string | null }) {
@@ -141,12 +173,21 @@ export function Chat({
     );
     setLocalView(nextView);
     persistMapSession(nextView, businessCategory);
+    toast.success("Location saved.");
     setIsMapOpen(true);
+  }
+
+  function handleProceedSetup() {
+    if (!draftPlace || !searchCountry || !businessCategory || !operatingModel) return;
+    lockPlace(draftPlace);
+    setSetupComplete(true);
+    setMapFocusGeneration((value) => value + 1);
   }
 
   function handleBusinessCategory(id: BusinessCategoryId) {
     setBusinessCategory(id);
     persistMapSession(localView, id);
+    toast.success("Business type updated.");
   }
 
   function handleSend(text: string) {
@@ -160,7 +201,7 @@ export function Chat({
     clearError();
     void sendMessage(
       { text },
-      { body: { chatId: id, mapView: localView, businessCategory } },
+      { body: { chatId: id, mapView: localView, businessCategory, operatingModel } },
     );
   }
 
@@ -183,12 +224,17 @@ export function Chat({
       chatId: id,
       mapView: nextView,
       businessCategory: businessCategoryRef.current,
-    }).catch(() => undefined);
+      operatingModel: operatingModelRef.current,
+    })
+      .then((result) => {
+        if (!result.ok) toast.error("Couldn't save the map.");
+      })
+      .catch(() => toast.error("Couldn't save the map."));
   }, []);
 
   return (
     <div className="flex h-full min-h-0">
-      <section className="flex min-w-0 flex-1 flex-col">
+      <section className="flex min-w-0 flex-1 flex-col bg-white">
         {messages.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <EmptyState
@@ -201,12 +247,17 @@ export function Chat({
                   <SiteSetup
                     businessCategory={businessCategory}
                     country={searchCountry}
+                    onOperatingModelChange={setOperatingModel}
+                    operatingModel={operatingModel}
                     onBusinessCategoryChange={handleBusinessCategory}
                     onCountryChange={handleCountry}
                     onOpenMap={() => setIsMapOpen(true)}
                     onPlace={lockPlace}
+                    onPlaceSelect={setDraftPlace}
+                    onProceed={handleProceedSetup}
                     proximity={mapView.center}
                     resultsPlacement="below"
+                    selectedPlace={draftPlace}
                     variant="guided"
                   />
                 ) : null
@@ -234,6 +285,25 @@ export function Chat({
           ) : null}
           {showSetup ? null : (
             <>
+              {chatStarted ? (
+                <div className="mb-2 flex justify-end">
+                  <button
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate/20 bg-white px-3 text-xs font-semibold text-primary shadow-level-1 hover:border-sky/40 hover:bg-surface-container-low disabled:pointer-events-none disabled:opacity-60"
+                    disabled={!chatReady || isBusy}
+                    onClick={() =>
+                      handleSend(
+                        hasAssessment
+                          ? "Review the site assessment already in this conversation and what it means for this business, then save this analysis."
+                          : "Gather the location evidence for this locked site, explain whether it fits the business, then save this analysis. Do not save the chat unless it is about this site.",
+                      )
+                    }
+                    type="button"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">bookmark_add</span>
+                    Save this analysis
+                  </button>
+                </div>
+              ) : null}
               <Composer
                 enabled={chatReady}
                 isBusy={isBusy}
@@ -258,14 +328,21 @@ export function Chat({
       </section>
 
       <MapPanel
+        askEnabled={chatReady && !isBusy}
         businessCategory={businessCategory}
         isOpen={isMapOpen}
-        mapInstanceKey={persistedChatId ?? chatId ?? "draft"}
+        onOperatingModelChange={(model) => {
+          setOperatingModel(model);
+          persistMapSession(localView, businessCategory, model);
+        }}
+        operatingModel={operatingModel}
+        onAsk={chatReady ? handleSend : undefined}
+        mapInstanceKey={`${persistedChatId ?? chatId ?? "draft"}-${mapFocusGeneration}`}
         onBusinessCategoryChange={handleBusinessCategory}
         onClose={() => setIsMapOpen(false)}
         onPlace={lockPlace}
         onSearchCountryChange={handleCountry}
-        onViewChange={handleMapViewChange}
+        onViewChange={setupComplete ? handleMapViewChange : undefined}
         searchCountry={searchCountry}
         view={mapView}
       />

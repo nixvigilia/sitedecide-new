@@ -22,6 +22,7 @@ export async function findChatForUser(chatId: string, userId: string) {
       title: true,
       mapState: true,
       businessCategoryId: true,
+      operatingModel: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -43,6 +44,7 @@ export async function createChat(input: {
   title: string;
   mapState?: Prisma.InputJsonValue | null;
   businessCategoryId?: string | null;
+  operatingModel?: Prisma.InputJsonValue | null;
 }) {
   return prisma.chat.create({
     data: {
@@ -51,6 +53,7 @@ export async function createChat(input: {
       title: input.title,
       mapState: input.mapState ?? undefined,
       businessCategoryId: input.businessCategoryId ?? undefined,
+      operatingModel: input.operatingModel ?? undefined,
     },
     select: { id: true, title: true },
   });
@@ -59,7 +62,11 @@ export async function createChat(input: {
 export async function updateChatMapSessionForUser(
   chatId: string,
   userId: string,
-  input: { mapState: Prisma.InputJsonValue | null; businessCategoryId?: string | null },
+  input: {
+    mapState: Prisma.InputJsonValue | null;
+    businessCategoryId?: string | null;
+    operatingModel?: Prisma.InputJsonValue | null;
+  },
 ) {
   return prisma.chat.updateMany({
     where: { id: chatId, userId },
@@ -67,6 +74,9 @@ export async function updateChatMapSessionForUser(
       mapState: input.mapState === null ? Prisma.DbNull : input.mapState,
       ...(input.businessCategoryId !== undefined
         ? { businessCategoryId: input.businessCategoryId }
+        : {}),
+      ...(input.operatingModel !== undefined
+        ? { operatingModel: input.operatingModel === null ? Prisma.DbNull : input.operatingModel }
         : {}),
     },
   });

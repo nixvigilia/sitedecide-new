@@ -109,6 +109,9 @@ export function overlayOnLockedSite(locked: MapView, incoming: MapView): MapView
   };
 }
 
+/** Street-level zoom when the user locks a candidate site from setup or search. */
+export const CANDIDATE_SITE_ZOOM = 17;
+
 /** Move or create the site pin. Other markers stay only when keepOtherMarkers is set. */
 export function placeSite(
   view: MapView,
@@ -121,6 +124,7 @@ export function placeSite(
     ...view,
     title: label,
     center: point,
+    zoom: keepOtherMarkers ? view.zoom : CANDIDATE_SITE_ZOOM,
     markers: keepOtherMarkers
       ? [site, ...view.markers.filter((marker) => marker.kind !== "site")]
       : [site],

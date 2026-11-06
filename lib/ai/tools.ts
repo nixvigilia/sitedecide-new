@@ -3,6 +3,14 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 
+import { researchDemographics } from "@/lib/ai/agents/demographics-researcher";
+import { researchMarketOpportunity } from "@/lib/ai/agents/market-opportunity-researcher";
+import { canReuseDemographicsResearch, canReuseMarketResearch } from "@/lib/ai/research-from-messages";
+import type { MarketOpportunityResearch } from "@/lib/ai/schemas/market-opportunity";
+import type { DemographicsResearch } from "@/lib/ai/schemas/research-finding";
+import { assessmentForAdviser } from "@/lib/assessment/report";
+import { parseSiteAssessment } from "@/lib/assessment/schema";
+import { evaluateSuitability } from "@/lib/assessment/suitability";
 import { runToolSafely } from "@/lib/ai/tool-errors";
 import { searchWeb } from "@/lib/ai/web-search";
 import { findChatForUser } from "@/lib/data/chat";
@@ -24,16 +32,34 @@ import {
 import { geocodePlace } from "@/lib/mapbox/search";
 import { getPoiProvider } from "@/lib/poi/provider";
 import { computeSiteAssessment } from "@/lib/assessment/engine";
+import type { OperatingModel } from "@/lib/assessment/operating-model";
 import { isSameSite } from "@/lib/assessment/from-messages";
 import type { SiteAssessment } from "@/lib/assessment/schema";
+import {
+  addCitedDevelopment,
+  CitationRejectedError,
+  researchSiteContext,
+} from "@/lib/site-context/research";
+import {
+  developmentCategorySchema,
+  developmentStatusSchema,
+  type SiteContext,
+} from "@/lib/site-context/schema";
 
 type ToolContext = {
   userId: string;
   chatId: string;
   lockedMap: MapView | null;
   businessCategoryId: string | null;
+  operatingModel?: OperatingModel | null;
   /** Latest assessment of the locked site from earlier turns, attached on save. */
   previousAssessment: SiteAssessment | null;
+  /** Latest outlook and hazard snapshot of the locked site from earlier turns, attached on save. */
+  previousSiteContext: SiteContext | null;
+  /** Latest demographics research of the locked site from earlier turns, reused and attached on save. */
+  previousResearch: DemographicsResearch | null;
+  /** Latest market-opportunity research of the locked site from earlier turns. */
+  previousMarket: MarketOpportunityResearch | null;
 };
 
 const countrySchema = z
@@ -59,15 +85,41 @@ export function createSiteDecideTools({
   chatId,
   lockedMap,
   businessCategoryId,
+  operatingModel = null,
   previousAssessment,
+  previousSiteContext,
+  previousResearch,
+  previousMarket,
 }: ToolContext) {
   const lockedSite = lockedMap?.markers.find((marker) => marker.kind === "site") ?? null;
   let currentAssessment = previousAssessment;
+  let currentSiteContext = previousSiteContext;
+  let currentResearch = previousResearch;
+  let currentMarket = previousMarket;
+
+  function suitabilityFor(latitude: number, longitude: number) {
+    if (!currentAssessment || !isSameSite(currentAssessment.site, { latitude, longitude })) return null;
+    return evaluateSuitability({
+      assessment: currentAssessment,
+      demographics:
+        currentResearch && isSameSite(currentResearch.site, { latitude, longitude }) ? currentResearch : null,
+      market: currentMarket && isSameSite(currentMarket.site, { latitude, longitude }) ? currentMarket : null,
+      siteContext:
+        currentSiteContext && isSameSite(currentSiteContext.site, { latitude, longitude }) ? currentSiteContext : null,
+    });
+  }
 
   const tools = {
     assessSite: tool({
       description:
-        "Score the locked site for the user's business type: competition, accessibility, nearby amenities, and which dimensions lack data. Uses the locked site only. Call once before answering a guided analysis or a question about whether the site fits.",
+        "Gather location evidence for the locked site and the user's business: nearby competitors, travel areas, and nearby places. Uses the locked site only. Call once before answering whether the site fits or a guided question about competitors, access, or what is nearby. Do not treat the result as a score.",
+      toModelOutput: ({ output }) => {
+        const assessment = parseSiteAssessment(output);
+        return {
+          type: "json" as const,
+          value: assessment ? assessmentForAdviser(assessment) : { unavailable: true },
+        };
+      },
       inputSchema: z.object({
         travelProfiles: z
           .array(isochroneProfileSchema)
@@ -86,11 +138,147 @@ export function createSiteDecideTools({
               longitude: lockedSite.longitude,
             },
             businessCategoryId,
+            purchase: operatingModel?.purchase ?? null,
             travelProfiles,
             actorId: userId,
           });
           currentAssessment = assessment;
           return assessment;
+        }),
+    }),
+
+    researchSiteContext: tool({
+      description:
+        "Research the locked site's development and infrastructure outlook (mapped construction and proposals) and screen environmental hazards (flood, earthquake, landslide, cyclone, and others). Call when the user asks what may change nearby, about upcoming projects, or about natural hazards and disaster risk. These findings explain risk and change. They are not a rating.",
+      inputSchema: z.object({}),
+      execute: async () =>
+        runToolSafely("researchSiteContext", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          const context = await researchSiteContext({
+            site: { label: lockedSite.label, latitude: lockedSite.latitude, longitude: lockedSite.longitude },
+            businessCategoryId,
+            actorId: userId,
+          });
+          currentSiteContext = context;
+          return context;
+        }),
+    }),
+
+    researchDemographics: tool({
+      description:
+        "Look up demographics for the locked target location. A pin in the United States uses the Census Bureau API. Every other country uses published web pages. Call this whenever the user asks about population or demographics. A stored result is returned only when that same pin already has confirmed figures. An empty or failed lookup is run again. Figures stay at their published geography and never become catchment customers.",
+      inputSchema: z.object({
+        focus: z
+          .string()
+          .trim()
+          .max(300)
+          .optional()
+          .describe("Short note on what the user wants to know, e.g. household income for a café."),
+        refresh: z
+          .boolean()
+          .default(false)
+          .describe(
+            "True only when the user asks to look this same target location up again. A moved pin is looked up even when this is false.",
+          ),
+      }),
+      execute: async ({ focus, refresh }) =>
+        runToolSafely("researchDemographics", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          if (canReuseDemographicsResearch(currentResearch, lockedSite, refresh)) {
+            return currentResearch;
+          }
+          const research = await researchDemographics({
+            site: { label: lockedSite.label, latitude: lockedSite.latitude, longitude: lockedSite.longitude },
+            businessCategoryId,
+            purchase: operatingModel?.purchase ?? null,
+            focus,
+            actorId: userId,
+          });
+          currentResearch = research;
+          return research;
+        }),
+    }),
+
+    researchMarketOpportunity: tool({
+      description:
+        "Look up published demand indicators for the locked site and the selected business. For a hotel this means visitor, tourism, or accommodation figures, not population or competitor counts. Reuse a stored result for this pin unless the user asks to refresh. A failed lookup is not evidence that demand is absent.",
+      inputSchema: z.object({
+        refresh: z.boolean().default(false),
+      }),
+      execute: async ({ refresh }) =>
+        runToolSafely("researchMarketOpportunity", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          if (canReuseMarketResearch(currentMarket, lockedSite, refresh)) return currentMarket;
+          const research = await researchMarketOpportunity({
+            site: { label: lockedSite.label, latitude: lockedSite.latitude, longitude: lockedSite.longitude },
+            businessCategoryId,
+            purchase: operatingModel?.purchase ?? null,
+            actorId: userId,
+          });
+          currentMarket = research;
+          return research;
+        }),
+    }),
+
+    readSuitability: tool({
+      description:
+        "Read the location decision brief for the locked site. Call it after assessSite and the research tools when explaining whether the site fits. Use this stance, the four lists, and the checks before investing. Do not invent another stance.",
+      inputSchema: z.object({}),
+      execute: async () =>
+        runToolSafely("readSuitability", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          const suitability = suitabilityFor(lockedSite.latitude, lockedSite.longitude);
+          if (!suitability) throw new Error("Run the site assessment before reading suitability.");
+          return suitability;
+        }),
+    }),
+
+    addCitedDevelopment: tool({
+      description:
+        "Add one nearby development to the outlook from a public page you found with webSearch. The page is fetched and checked: the project name must appear on it, and dates, developer, and status are kept only when the page supports them. Run researchSiteContext first. Never add a project without a source page.",
+      inputSchema: z.object({
+        name: z.string().trim().min(3).max(160).describe("Project name exactly as written on the page."),
+        category: developmentCategorySchema,
+        status: developmentStatusSchema.describe(
+          "Status the page states. Use unknown when the page does not say. A news page alone cannot support approved or under_construction.",
+        ),
+        sourceUrl: z.url().max(2_000),
+        publisherType: z
+          .enum(["official", "developer", "news"])
+          .describe("official = government or agency site, developer = the project owner's site, news = press or blogs."),
+        developerOrAgency: z.string().trim().max(160).optional(),
+        expectedCompletion: z
+          .string()
+          .trim()
+          .max(40)
+          .optional()
+          .describe("Only if the page states it, e.g. 2028 or Q3 2027."),
+        locationQuery: z
+          .string()
+          .trim()
+          .max(200)
+          .optional()
+          .describe("A specific street address or landmark from the page. Omit if the page names only a city or district."),
+      }),
+      execute: async (input) =>
+        runToolSafely("addCitedDevelopment", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          if (!currentSiteContext || !isSameSite(currentSiteContext.site, lockedSite)) {
+            return {
+              context: null,
+              added: null,
+              adjustments: [],
+              rejected: "Run researchSiteContext for this site first.",
+            };
+          }
+          try {
+            const result = await addCitedDevelopment(currentSiteContext, input, businessCategoryId);
+            currentSiteContext = result.context;
+            return { ...result, rejected: null };
+          } catch (error) {
+            if (!(error instanceof CitationRejectedError)) throw error;
+            return { context: currentSiteContext, added: null, adjustments: [], rejected: error.message };
+          }
         }),
     }),
 
@@ -133,6 +321,8 @@ export function createSiteDecideTools({
             center: { latitude, longitude },
             category,
             places: result.places,
+            capped: result.capped,
+            countLabel: result.capped ? `At least ${result.places.length} listed` : `${result.places.length} listed`,
           };
         }),
     }),
@@ -172,7 +362,7 @@ export function createSiteDecideTools({
 
     saveAnalysis: tool({
       description:
-        "Save a location analysis to the user's dashboard. Only call when the user asks to save.",
+        "Save this chat's location analysis to the user's dashboard. Only call when the user asks to save. Saving again replaces that chat's existing analysis.",
       inputSchema: coordinatesSchema.extend({
         title: z.string().trim().min(2).max(120),
         summary: z.string().max(4_000),
@@ -189,6 +379,16 @@ export function createSiteDecideTools({
             currentAssessment && isSameSite(currentAssessment.site, { latitude, longitude })
               ? currentAssessment
               : null;
+          const siteContext =
+            currentSiteContext && isSameSite(currentSiteContext.site, { latitude, longitude })
+              ? currentSiteContext
+              : null;
+          const researchContext =
+            currentResearch && isSameSite(currentResearch.site, { latitude, longitude })
+              ? currentResearch
+              : null;
+          const marketContext =
+            currentMarket && isSameSite(currentMarket.site, { latitude, longitude }) ? currentMarket : null;
           const analysis = await createAnalysis({
             userId,
             chatId,
@@ -199,9 +399,12 @@ export function createSiteDecideTools({
             longitude,
             mapState: mapView ?? null,
             assessment,
+            siteContext,
+            researchContext,
+            marketContext,
           });
           await recordAudit({
-            action: "analysis.created",
+            action: analysis.overwritten ? "analysis.updated" : "analysis.created",
             actorId: userId,
             resourceType: "analysis",
             resourceId: analysis.id,
@@ -211,6 +414,7 @@ export function createSiteDecideTools({
             id: analysis.id,
             title: analysis.title,
             url: `/dashboard/analyses/${analysis.id}`,
+            overwritten: analysis.overwritten,
           };
         }),
     }),
@@ -220,11 +424,12 @@ export function createSiteDecideTools({
     ...tools,
     webSearch: tool({
       description:
-        "Search the public web once for published statistics or other cited facts. Use one short query about the locked place or its city. Call at most twice in a reply, then answer from those results.",
+        "Search the public web for a project page to cite with addCitedDevelopment. Not for demographic statistics; use researchDemographics for those. Use one short query about the locked place or its city. Call at most twice in a reply.",
       inputSchema: z.object({
         query: z.string().trim().min(2).max(128),
       }),
-      execute: async ({ query }) => runToolSafely("webSearch", () => searchWeb(query)),
+      execute: async ({ query }) =>
+        runToolSafely("webSearch", () => searchWeb(query, { actorId: userId, source: "chat" })),
     }),
   };
 }
