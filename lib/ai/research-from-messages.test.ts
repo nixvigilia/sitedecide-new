@@ -52,7 +52,7 @@ describe("canReuseDemographicsResearch", () => {
     expect(
       canReuseDemographicsResearch(
         { site, findings: [{ id: "finding-1" }], gaps: [] },
-        { label: "Other", latitude: 14.5, longitude: 121 },
+        { latitude: 14.5, longitude: 121 },
         false,
       ),
     ).toBe(false);

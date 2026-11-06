@@ -1,3 +1,5 @@
+import type { ExpressionSpecification } from "mapbox-gl";
+
 import type { MapMarker } from "@/lib/map/schema";
 
 export const MARKER_COLOR_CHOICES = [
@@ -33,5 +35,5 @@ export function contourColor(minute: number, minutes: number[], colors: MarkerCo
 /** Mapbox match expression: one color per contour minute. */
 export function contourColorExpression(minutes: number[], colors: MarkerColors) {
   const pairs = minutes.flatMap((minute) => [minute, contourColor(minute, minutes, colors)]);
-  return ["match", ["get", "contour"], ...pairs, DEFAULT_CONTOUR_COLORS[0]] as const;
+  return ["match", ["get", "contour"], ...pairs, DEFAULT_CONTOUR_COLORS[0]] as ExpressionSpecification;
 }
