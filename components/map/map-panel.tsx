@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { DEFAULT_MARKER_COLORS, type MarkerColors } from "@/lib/map/marker-colors";
 
@@ -39,6 +39,8 @@ type MapPanelProps = {
   onPlace: (place: PlaceResult) => void;
   onAsk?: (question: string) => void;
   askEnabled?: boolean;
+  /** Blocks location and travel-time edits while a reply is generating. */
+  editsLocked?: boolean;
 };
 
 /** Side panel on large screens; a full-screen overlay on small screens when opened. */
@@ -57,6 +59,7 @@ export function MapPanel({
   onPlace,
   onAsk,
   askEnabled = true,
+  editsLocked = false,
 }: MapPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [markerColors, setMarkerColors] = useState<MarkerColors>(DEFAULT_MARKER_COLORS);
@@ -64,6 +67,10 @@ export function MapPanel({
   const isLargeScreen = useMediaQuery("(min-width: 1024px)");
   const mountMap = isLargeScreen || isOpen;
   const business = findBusinessCategory(businessCategory);
+
+  useEffect(() => {
+    if (editsLocked) setIsEditing(false);
+  }, [editsLocked]);
 
   function choosePlace(place: PlaceResult) {
     onPlace(place);
@@ -89,8 +96,11 @@ export function MapPanel({
         <div className="flex shrink-0 items-center gap-1">
           {onViewChange ? (
             <button
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-surface-container-low hover:text-sky"
-              onClick={() => setIsEditing(true)}
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-surface-container-low hover:text-sky disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-primary"
+              disabled={editsLocked}
+              onClick={() => {
+                if (!editsLocked) setIsEditing(true);
+              }}
               type="button"
             >
               <span className="material-symbols-outlined text-[16px]">edit_location</span>
@@ -114,6 +124,7 @@ export function MapPanel({
             businessCategory={businessCategory}
             key={mapInstanceKey}
             contourColors={contourColors}
+            editsLocked={editsLocked}
             markerColors={markerColors}
             onAsk={onAsk}
             onContourColorChange={(minute, color) =>
@@ -126,7 +137,7 @@ export function MapPanel({
         ) : (
           <MapSurfacePlaceholder />
         )}
-        {isEditing && onViewChange ? (
+        {isEditing && onViewChange && !editsLocked ? (
           <div className="absolute inset-0 z-20 flex items-start justify-center bg-primary/25 p-4 pt-16 backdrop-blur-[2px]">
             <div
               className="w-full max-w-sm rounded-xl border border-primary/10 bg-white p-4 shadow-level-2"
