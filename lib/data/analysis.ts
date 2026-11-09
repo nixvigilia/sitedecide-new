@@ -2,11 +2,13 @@ import "server-only";
 
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { parseMarketOpportunityResearch, type MarketOpportunityResearch } from "@/lib/ai/schemas/market-opportunity";
+import { parseDemographicsResearch, type DemographicsResearch } from "@/lib/ai/schemas/research-finding";
+import { type ComparisonPlace } from "@/lib/assessment/compare";
 import { parseSiteAssessment, type SiteAssessment } from "@/lib/assessment/schema";
 import { summarizeAssessment } from "@/lib/assessment/status";
-import type { MarketOpportunityResearch } from "@/lib/ai/schemas/market-opportunity";
-import type { DemographicsResearch } from "@/lib/ai/schemas/research-finding";
-import type { SiteContext } from "@/lib/site-context/schema";
+import { evaluateSuitability } from "@/lib/assessment/suitability";
+import { parseSiteContext, type SiteContext } from "@/lib/site-context/schema";
 
 const analysisSummarySelect = {
   id: true,
@@ -35,6 +37,102 @@ export async function findAnalysesByUserId(userId: string, limit = 50) {
 export type AnalysisSummary = Awaited<
   ReturnType<typeof findAnalysesByUserId>
 >[number];
+
+const comparisonSelect = {
+  id: true,
+  title: true,
+  summary: true,
+  placeName: true,
+  latitude: true,
+  longitude: true,
+  chatId: true,
+  createdAt: true,
+  assessment: true,
+  siteContext: true,
+  researchContext: true,
+  marketContext: true,
+} as const;
+
+function comparisonPlace(row: {
+  id: string;
+  title: string;
+  placeName: string | null;
+  latitude: number;
+  longitude: number;
+  assessment: unknown;
+  siteContext: unknown;
+  researchContext: unknown;
+  marketContext: unknown;
+}): (ComparisonPlace & { templateId: string }) | null {
+  const assessment = parseSiteAssessment(row.assessment);
+  if (!assessment) return null;
+  const siteContext = parseSiteContext(row.siteContext);
+  const demographics = parseDemographicsResearch(row.researchContext);
+  const market = parseMarketOpportunityResearch(row.marketContext);
+  return {
+    id: row.id,
+    title: row.title,
+    placeName: row.placeName,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    templateId: assessment.templateId,
+    assessment,
+    siteContext,
+    suitability: evaluateSuitability({ assessment, demographics, market, siteContext }),
+  };
+}
+
+export async function listSavedAnalyses(userId: string, limit = 100) {
+  const rows = await prisma.analysis.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: comparisonSelect,
+  });
+  return rows.map((row) => {
+    const compared = comparisonPlace(row);
+    return {
+      id: row.id,
+      title: row.title,
+      summary: row.summary,
+      placeName: row.placeName,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      chatId: row.chatId,
+      createdAt: row.createdAt,
+      assessmentStatus: summarizeAssessment(compared?.assessment ?? null),
+      templateId: compared?.templateId ?? null,
+      templateLabel: compared?.assessment.templateLabel ?? null,
+      statusLabel: compared?.suitability.statusLabel ?? null,
+    };
+  });
+}
+
+export type SavedAnalysisListItem = Awaited<ReturnType<typeof listSavedAnalyses>>[number];
+
+/** Newest first. Rows without a stored assessment are omitted. */
+export async function findAnalysesForComparison(userId: string) {
+  const rows = await prisma.analysis.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: 50,
+    select: {
+      id: true,
+      title: true,
+      placeName: true,
+      latitude: true,
+      longitude: true,
+      assessment: true,
+      siteContext: true,
+      researchContext: true,
+      marketContext: true,
+    },
+  });
+  return rows.flatMap((row) => {
+    const place = comparisonPlace(row);
+    return place ? [place] : [];
+  });
+}
 
 export async function findAnalysisForUser(analysisId: string, userId: string) {
   return prisma.analysis.findFirst({

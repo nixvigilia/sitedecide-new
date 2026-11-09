@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-dvh overflow-hidden bg-surface print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="flex h-dvh gap-2.5 overflow-hidden bg-[#e8edf2] p-2.5 font-[family-name:var(--font-lexend)] text-[#0f172a] selection:bg-[#3b66f5] selection:text-white print:block print:h-auto print:overflow-visible print:bg-white print:p-0 print:font-sans">
       <div className="contents print:hidden">
         <DashboardSidebar />
       </div>

@@ -280,7 +280,7 @@ export function guidedPrompts(businessCategoryId: string | null | undefined): Gu
     {
       id: "accessibility",
       icon: "directions_walk",
-      label: "Check accessibility",
+      label: "How reachable it is",
       detail: "Walking and driving reach, transit stops",
       prompt: "Can customers realistically reach this location on foot, by car, or by transit? Explain the trip, not a rating.",
     },
@@ -297,9 +297,9 @@ export function guidedPrompts(businessCategoryId: string | null | undefined): Gu
     {
       id: "missing",
       icon: "help",
-      label: "What is still missing",
-      detail: "Gaps to check before committing",
-      prompt: "What could not be established about this location, and what should I check in person before investing?",
+      label: "What is still uncertain",
+      detail: "Limits of the available information",
+      prompt: "What could not be established about this location, and why does that uncertainty matter for this business?",
     },
     {
       id: "people",
@@ -330,6 +330,14 @@ export function guidedPrompts(businessCategoryId: string | null | undefined): Gu
       label: "Who can reach this site",
       detail: "A realistic trip for this business",
       prompt: `Who can realistically reach ${named} here, and how long would that trip take on foot, by car, or by transit?`,
+    },
+    {
+      id: "compare",
+      icon: "compare_arrows",
+      label: "Compare saved places",
+      detail: "Which saved site fits this business better",
+      prompt:
+        "Compare my saved places for this business. Say which looks more workable and what is actually different. Skip anything that is the same.",
     },
   ];
 }
@@ -395,7 +403,7 @@ export function sampleQuestions(businessCategoryId: string | null | undefined): 
       id: "surface-water",
       question: "What surface-water flooding risk applies around this site, and which area does that rating cover?",
     },
-    { id: "gaps", question: "What should I check in person, and with the local permits office, before committing to this site?" },
+    { id: "gaps", question: "What could not be established about this location, and how does that affect the decision?" },
     { id: "saved", question: "What have I already analysed near this site?" },
   ];
 }

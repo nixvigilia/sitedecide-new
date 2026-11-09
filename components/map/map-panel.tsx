@@ -73,7 +73,7 @@ export function MapPanel({
   return (
     <aside
       className={cn(
-        "flex-col border-l border-primary/6 bg-white",
+        "flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)]",
         "lg:relative lg:flex lg:w-[62%] lg:min-w-[24rem]",
         isOpen ? "fixed inset-0 z-40 flex" : "hidden",
       )}

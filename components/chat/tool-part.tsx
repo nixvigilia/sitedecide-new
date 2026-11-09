@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { AssessmentView } from "@/components/assessment/assessment-view";
+import { ComparisonCard } from "@/components/assessment/comparison-card";
 import { PeopleResearch } from "@/components/assessment/research-context-view";
 import { ChartToolResult } from "@/components/charts/chart-tool-result";
 
@@ -31,6 +32,7 @@ const TOOL_LABELS: Record<ToolPart["type"], { icon: string; running: string }> =
   "tool-findNearbyPlaces": { icon: "storefront", running: "Scanning nearby places" },
   "tool-showChart": { icon: "bar_chart", running: "Preparing the chart" },
   "tool-showOnMap": { icon: "map", running: "Preparing the map" },
+  "tool-compareSavedPlaces": { icon: "compare_arrows", running: "Comparing saved places" },
   "tool-findSavedAnalysesNearby": { icon: "bookmarks", running: "Checking your saved analyses" },
   "tool-saveAnalysis": { icon: "bookmark_add", running: "Saving the analysis" },
   "tool-webSearch": { icon: "travel_explore", running: "Searching public sources" },
@@ -190,6 +192,27 @@ export function ToolPartView({ part, onShowMap, researchContext = null }: ToolPa
           ) : null}
         </ToolCard>
       );
+    case "tool-compareSavedPlaces": {
+      const { comparison, mapView } = part.output;
+      if (!comparison.ok) {
+        return <ToolCard icon={label.icon}>{comparison.message}</ToolCard>;
+      }
+      return (
+        <div className="flex flex-col gap-2">
+          <ComparisonCard comparison={comparison} />
+          {mapView && onShowMap ? (
+            <button
+              className="flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-primary hover:bg-white hover:text-sky"
+              onClick={() => onShowMap(mapView)}
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[14px]">map</span>
+              Show these places
+            </button>
+          ) : null}
+        </div>
+      );
+    }
     case "tool-findSavedAnalysesNearby": {
       const { analyses, radiusMeters } = part.output;
       return (

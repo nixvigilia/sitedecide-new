@@ -1,10 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { signOut } from "@/app/actions/auth";
 import { ChatHistory } from "@/components/dashboard/chat-history";
 import { NavLinks, NavLinksFallback } from "@/components/dashboard/nav-links";
+import { Wordmark } from "@/components/landing/wordmark";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth";
@@ -12,42 +12,28 @@ import { isAdministrator } from "@/lib/auth/is-admin";
 import { findChatsByUserId } from "@/lib/data/chat";
 import { findProfileIsAdmin } from "@/lib/data/user";
 
-function Logo() {
-  return (
-    <Link className="flex items-center gap-2.5" href="/dashboard">
-      <Image
-        alt="SiteDecide Logo"
-        className="h-7 w-auto object-contain"
-        height={28}
-        src="/sitedecide-logo.png"
-        width={28}
-      />
-      <span className="text-base font-bold tracking-tight text-primary">SiteDecide</span>
-    </Link>
-  );
-}
-
 export function DashboardSidebar() {
   return (
-    <aside className="hidden w-72 shrink-0 flex-col border-r border-primary/6 bg-surface md:flex">
-      <div className="flex h-16 items-center px-5">
-        <Logo />
+    <aside className="hidden w-72 shrink-0 flex-col overflow-hidden rounded-[1.75rem] bg-[#0f172a] text-[#f8fafc] shadow-[0_10px_35px_rgba(15,23,42,0.18)] md:flex">
+      <div className="flex h-20 items-center px-5">
+        <Wordmark href="/dashboard" mark={32} />
       </div>
 
       <div className="flex flex-col gap-4 px-3">
-        <Button asChild className="w-full justify-start">
-          <Link href="/dashboard/chat">
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            New analysis chat
-          </Link>
-        </Button>
-        <Suspense fallback={<NavLinksFallback />}>
-          <NavLinks />
+        <Link
+          className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#3b66f5] px-4 text-[13px] leading-[18px] font-semibold text-white shadow-[0_8px_24px_rgba(59,102,245,0.35)] transition-colors hover:bg-[#254be3]"
+          href="/dashboard/chat"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          New analysis
+        </Link>
+        <Suspense fallback={<NavLinksFallback tone="dark" />}>
+          <NavLinks tone="dark" />
         </Suspense>
       </div>
 
       <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
-        <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-widest text-outline">
+        <p className="px-3 pb-2 text-[11px] leading-[14px] font-bold tracking-[0.14em] text-[#94a3b8] uppercase">
           Recent chats
         </p>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -57,8 +43,8 @@ export function DashboardSidebar() {
         </div>
       </div>
 
-      <div className="border-t border-primary/6 p-3">
-        <Suspense fallback={<Skeleton className="h-11 w-full" />}>
+      <div className="border-t border-white/10 p-3">
+        <Suspense fallback={<Skeleton className="h-11 w-full bg-[#1e293b]" />}>
           <UserMenu />
         </Suspense>
       </div>
@@ -68,10 +54,10 @@ export function DashboardSidebar() {
 
 export function MobileHeader() {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-primary/6 bg-white px-4 md:hidden">
-      <Logo />
-      <Suspense fallback={<NavLinksFallback compact />}>
-        <NavLinks compact />
+    <header className="mb-2.5 flex h-16 shrink-0 items-center justify-between rounded-[1.75rem] bg-[#0f172a] px-4 text-[#f8fafc] shadow-[0_10px_35px_rgba(15,23,42,0.18)] md:hidden">
+      <Wordmark href="/dashboard" mark={28} />
+      <Suspense fallback={<NavLinksFallback compact tone="dark" />}>
+        <NavLinks compact tone="dark" />
       </Suspense>
       <Suspense fallback={null}>
         <AdminShortcut compact />
@@ -83,7 +69,7 @@ export function MobileHeader() {
 async function SidebarChatHistory() {
   const user = await requireUser();
   const chats = await findChatsByUserId(user.id, 30);
-  return <ChatHistory initialChats={chats} />;
+  return <ChatHistory initialChats={chats} tone="dark" />;
 }
 
 async function UserMenu() {
@@ -93,20 +79,26 @@ async function UserMenu() {
     <div className="flex flex-col gap-2">
       <AdminShortcut />
       <div className="flex items-center gap-3">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-fixed text-sm font-bold text-on-primary-fixed">
-        {label.charAt(0).toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-primary">{label}</p>
-        {user.name && user.email ? (
-          <p className="truncate text-xs text-outline">{user.email}</p>
-        ) : null}
-      </div>
-      <form action={signOut}>
-        <Button aria-label="Sign out" size="icon" type="submit" variant="ghost">
-          <span className="material-symbols-outlined text-[18px]">logout</span>
-        </Button>
-      </form>
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#3b66f5] text-sm font-bold text-white">
+          {label.charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-[#f8fafc]">{label}</p>
+          {user.name && user.email ? (
+            <p className="truncate text-xs text-[#94a3b8]">{user.email}</p>
+          ) : null}
+        </div>
+        <form action={signOut}>
+          <Button
+            aria-label="Sign out"
+            className="rounded-full text-[#cbd5e1] hover:bg-[#1e293b] hover:text-white"
+            size="icon"
+            type="submit"
+            variant="ghost"
+          >
+            <span className="material-symbols-outlined text-[18px]">logout</span>
+          </Button>
+        </form>
       </div>
     </div>
   );
@@ -119,8 +111,8 @@ async function AdminShortcut({ compact = false }: { compact?: boolean }) {
     <Link
       className={
         compact
-          ? "flex size-9 items-center justify-center rounded-lg text-slate hover:bg-surface-container-low hover:text-primary"
-          : "flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate hover:bg-surface-container-low hover:text-primary"
+          ? "flex size-9 items-center justify-center rounded-full text-[#cbd5e1] hover:bg-[#1e293b] hover:text-white"
+          : "flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-[#cbd5e1] hover:bg-[#1e293b] hover:text-white"
       }
       href="/admin/monitoring"
     >
@@ -134,7 +126,7 @@ function HistorySkeleton() {
   return (
     <div className="flex flex-col gap-2 px-1">
       {Array.from({ length: 5 }, (_, index) => (
-        <Skeleton className="h-8 w-full" key={index} />
+        <Skeleton className="h-8 w-full bg-[#1e293b]" key={index} />
       ))}
     </div>
   );

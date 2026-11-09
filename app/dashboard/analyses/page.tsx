@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { AnalysisCard } from "@/components/dashboard/analysis-card";
-import { AnalysisMap } from "@/components/map/analysis-map";
+import { SavedAnalyses } from "@/components/assessment/saved-analyses";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth";
-import { findAnalysesByUserId } from "@/lib/data/analysis";
+import { listSavedAnalyses } from "@/lib/data/analysis";
 import { mapViewFromAnalyses } from "@/lib/map/from-analysis";
 
 export const metadata: Metadata = {
@@ -18,12 +17,16 @@ export default function AnalysesPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-primary">Saved analyses</h1>
-            <p className="text-sm text-slate">Locations you have evaluated with the assistant.</p>
+            <p className="text-[11px] leading-[14px] font-bold tracking-[0.14em] text-[#64748b] uppercase">Saved places</p>
+            <h1 className="mt-1 text-[28px] leading-9 font-bold tracking-tight text-[#0f172a]">Saved analyses</h1>
+            <p className="mt-1 text-[14px] leading-[22px] text-[#475569]">Locations you have evaluated with the assistant.</p>
           </div>
-          <Button asChild variant="outline">
+          <Button
+            asChild
+            className="rounded-full bg-[#3b66f5] text-white hover:bg-[#254be3]"
+          >
             <Link href="/dashboard/chat">
               <span className="material-symbols-outlined text-[18px]">add</span>
               New analysis
@@ -40,7 +43,7 @@ export default function AnalysesPage() {
 
 async function AnalysesContent() {
   const user = await requireUser();
-  const analyses = await findAnalysesByUserId(user.id, 100);
+  const analyses = await listSavedAnalyses(user.id, 100);
   const view = mapViewFromAnalyses(analyses);
 
   if (!view) {
@@ -56,15 +59,9 @@ async function AnalysesContent() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="grid content-start gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-        {analyses.map((analysis) => (
-          <AnalysisCard analysis={analysis} key={analysis.id} />
-        ))}
-      </div>
-      <div className="h-[28rem] overflow-hidden rounded-xl border border-primary/8 shadow-level-1 lg:sticky lg:top-0 lg:h-[calc(100dvh-10rem)]">
-        <AnalysisMap view={view} />
-      </div>
-    </div>
+    <SavedAnalyses
+      analyses={analyses.map((analysis) => ({ ...analysis, createdAt: analysis.createdAt.toISOString() }))}
+      view={view}
+    />
   );
 }

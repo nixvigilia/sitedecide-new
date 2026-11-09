@@ -8,6 +8,7 @@ import { researchMarketOpportunity } from "@/lib/ai/agents/market-opportunity-re
 import { canReuseDemographicsResearch, canReuseMarketResearch } from "@/lib/ai/research-from-messages";
 import type { MarketOpportunityResearch } from "@/lib/ai/schemas/market-opportunity";
 import type { DemographicsResearch } from "@/lib/ai/schemas/research-finding";
+import { comparePlaces, selectPlacesToCompare } from "@/lib/assessment/compare";
 import { assessmentForAdviser } from "@/lib/assessment/report";
 import { parseSiteAssessment } from "@/lib/assessment/schema";
 import { evaluateSuitability } from "@/lib/assessment/suitability";
@@ -16,6 +17,7 @@ import { searchWeb } from "@/lib/ai/web-search";
 import { findChatForUser } from "@/lib/data/chat";
 import {
   createAnalysis,
+  findAnalysesForComparison,
   findAnalysesNearPoint,
 } from "@/lib/data/analysis";
 import { findProfileSearchCountryCode } from "@/lib/data/user";
@@ -31,6 +33,7 @@ import {
 } from "@/lib/map/schema";
 import { geocodePlace } from "@/lib/mapbox/search";
 import { getPoiProvider } from "@/lib/poi/provider";
+import { getAnalysisTemplate } from "@/lib/assessment/templates";
 import { computeSiteAssessment } from "@/lib/assessment/engine";
 import type { OperatingModel } from "@/lib/assessment/operating-model";
 import { isSameSite } from "@/lib/assessment/from-messages";
@@ -222,7 +225,7 @@ export function createSiteDecideTools({
 
     readSuitability: tool({
       description:
-        "Read the location decision brief for the locked site. Call it after assessSite and the research tools when explaining whether the site fits. Use this stance, the four lists, and the checks before investing. Do not invent another stance.",
+        "Read the location decision brief for the locked site. Call it after assessSite and the research tools when explaining whether the site fits. Use this stance, the findings, and the stated limits of the evidence. Do not invent another stance, and do not turn those limits into tasks for the owner.",
       inputSchema: z.object({}),
       execute: async () =>
         runToolSafely("readSuitability", async () => {
@@ -340,6 +343,66 @@ export function createSiteDecideTools({
       inputSchema: mapViewSchema,
       execute: async (view) =>
         runToolSafely("showOnMap", async () => (lockedMap ? overlayOnLockedSite(lockedMap, view) : view)),
+    }),
+
+    compareSavedPlaces: tool({
+      description:
+        "Compare two or three of the user's saved places for this same business. Call when the user asks which saved place is more workable, or to compare saved places. Explain only the headline, differences, and next step. Do not invent a score, a grade, or a difference that is not in the result. If fewer than two places are saved for this business, say so and stop.",
+      inputSchema: z.object({
+        analysisIds: z
+          .array(z.uuid())
+          .min(2)
+          .max(3)
+          .optional()
+          .describe("Saved analysis ids to compare. Omit to compare the newest saved places for this business, including the locked site when it is already saved."),
+      }),
+      execute: async ({ analysisIds }) =>
+        runToolSafely("compareSavedPlaces", async () => {
+          const saved = await findAnalysesForComparison(userId);
+          const templateId = getAnalysisTemplate(businessCategoryId).id;
+          const chosen = analysisIds
+            ? analysisIds.flatMap((id) => {
+                const place = saved.find((row) => row.id === id);
+                return place ? [place] : [];
+              })
+            : selectPlacesToCompare(saved, {
+                templateId,
+                locked: lockedSite ? { latitude: lockedSite.latitude, longitude: lockedSite.longitude } : null,
+              });
+          if (analysisIds && chosen.length !== analysisIds.length) {
+            return {
+              comparison: { ok: false as const, message: "One of those places is no longer saved." },
+              mapView: null,
+            };
+          }
+          if (chosen.length < 2) {
+            return {
+              comparison: {
+                ok: false as const,
+                message:
+                  chosen.length === 1
+                    ? "Save one more place for this business, then I can compare them."
+                    : "Save two places for this business, then I can compare them.",
+              },
+              mapView: null,
+            };
+          }
+          const comparison = comparePlaces(chosen);
+          if (!comparison.ok) return { comparison, mapView: null };
+          const view: MapView = {
+            title: "Compared places",
+            center: { latitude: chosen[0].latitude, longitude: chosen[0].longitude },
+            zoom: 13,
+            markers: chosen.map((place) => ({
+              latitude: place.latitude,
+              longitude: place.longitude,
+              label: place.placeName?.trim() || place.title,
+              kind: "saved" as const,
+              group: "Compared places",
+            })),
+          };
+          return { comparison, mapView: lockedMap ? overlayOnLockedSite(lockedMap, view) : view };
+        }),
     }),
 
     findSavedAnalysesNearby: tool({

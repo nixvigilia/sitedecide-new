@@ -164,12 +164,12 @@ describe("evaluateSuitability", () => {
     });
     expect(result.rulesAvailable).toBe(true);
     expect(result.status).toBe("mixed_indicators");
-    expect(result.statusLabel).toBe("Potential, but needs validation");
+    expect(result.statusLabel).toBe("Potential, but demand is not established");
     expect(result.statusReasons.join(" ")).toMatch(/demand has not yet been established/i);
     expect(result.positives.length).toBeGreaterThan(0);
     expect(result.concerns.some((item) => /cafés/i.test(item.text))).toBe(true);
     expect(result.insufficient.some((item) => /demand for cafés/i.test(item.text))).toBe(true);
-    expect(result.recommendations.map((item) => item.text).join(" ")).toMatch(/Visit|prices|rent|customers/i);
+    expect(result.recommendations.map((item) => item.text).join(" ")).toMatch(/not been established|not in the available information|not confirmed/i);
     expect(result.statusLabel).not.toMatch(/Promising indicators|Mixed indicators|Good|Fair|Poor/);
     const html = renderToStaticMarkup(
       createElement(AssessmentView, {
@@ -177,11 +177,11 @@ describe("evaluateSuitability", () => {
         variant: "report",
       }),
     );
-    expect(html).toContain("Potential, but needs validation");
+    expect(html).toContain("Potential, but demand is not established");
     expect(html).toContain("What looks promising");
     expect(html).toContain("What concerns us");
     expect(html).toContain("What we could not establish");
-    expect(html).toContain("Before investing");
+    expect(html).toContain("Limits of this assessment");
     expect(html).not.toMatch(/\/100|Good|Fair|Poor|Promising indicators|Mixed indicators/);
   });
 
@@ -192,7 +192,7 @@ describe("evaluateSuitability", () => {
       market: null,
       siteContext: null,
     });
-    expect(result.statusLabel).toBe("Potential, but needs validation");
+    expect(result.statusLabel).toBe("Potential, but demand is not established");
     expect(result.recommendations.length).toBeGreaterThan(0);
   });
 

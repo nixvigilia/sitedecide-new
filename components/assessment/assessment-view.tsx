@@ -281,7 +281,7 @@ function SuitabilityLists({ suitability }: { suitability: SuitabilityResult }) {
             <ul className="mt-1 flex list-disc flex-col gap-1 pl-4">
               {items.map((entry) => (
                 <li key={entry.id}>
-                  {entry.text} <span className="text-outline">{entry.why}</span>
+                  {entry.text} {entry.why}
                 </li>
               ))}
             </ul>
@@ -290,7 +290,7 @@ function SuitabilityLists({ suitability }: { suitability: SuitabilityResult }) {
       )}
       {suitability.recommendations.length > 0 ? (
         <div>
-          <h4 className="text-sm font-semibold text-primary">Before investing</h4>
+          <h4 className="text-sm font-semibold text-primary">Limits of this assessment</h4>
           <ol className="mt-1 flex list-decimal flex-col gap-1 pl-4">
             {suitability.recommendations.map((entry) => (
               <li key={entry.id}>

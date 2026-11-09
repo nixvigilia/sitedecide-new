@@ -6,7 +6,7 @@ SiteDecide is a business location adviser for small-business owners choosing a c
 
 - Coming-soon homepage with a short pitch for entrepreneurs choosing a commercial location.
 - Email notify form for launch updates.
-- Login and signup through Supabase Auth, including Google sign-in. A profile row is created for each user.
+- Login and signup through Supabase Auth, including Google sign-in. Email signup asks you to confirm the password, then confirm the email before signing in. Forgot-password sends a reset link, and the link opens a page to choose a new password. A profile row is created for each user.
 - Privacy and terms pages.
 
 ## Dashboard
@@ -39,6 +39,7 @@ After the site is locked, the empty chat shows guided actions (wording depends o
 | What may change nearby | Asks about construction, roads, transit, and new buildings, with proposed projects kept separate from ones underway. |
 | Check environmental risks | Asks about flood, earthquake, landslide, and storm screening, including which area each rating covers. |
 | Who can reach this site | Asks how long a realistic trip would take for this kind of business. |
+| Compare saved places | Compares two or three saved briefs for this same business. If fewer than two exist, the assistant says to save another place. |
 
 The first four prompts ask who competes, whether customers can get there, what nearby places might mean, and what is still missing. The later four ask about people, change nearby, hazards, or travel time. The assistant gathers evidence before it answers. It does not present a score.
 
@@ -177,6 +178,7 @@ Lock a site first (for example a café in Bonifacio Global City). Use a fresh ch
 
 - What have I already analysed near this site?
 - Save this analysis.
+- Compare my saved places. (Needs two or three saved briefs for the same business. The saved-analyses page can also pick them.)
 
 **The pin stays put**
 
@@ -185,7 +187,6 @@ Lock a site first (for example a café in Bonifacio Global City). Use a fresh ch
 
 ## Not in Phase 1
 
-- Side-by-side comparison of multiple saved sites.
 - Projects or folders for candidate locations.
 - Population, household, income, and age inside the travel area (published figures stay at their own geography).
 - Public read-only report links.

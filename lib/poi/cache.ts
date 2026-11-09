@@ -1,5 +1,7 @@
 import "server-only";
 
+import { connection } from "next/server";
+
 type Entry = { expiresAt: number; value: Promise<unknown> };
 
 const MAX_ENTRIES = 500;
@@ -10,7 +12,8 @@ const store = new Map<string, Entry>();
  * so it only saves repeat requests that land on the same warm instance.
  * Failed calls are evicted so the next request retries.
  */
-export function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  await connection();
   const now = Date.now();
   const hit = store.get(key);
   if (hit && hit.expiresAt > now) return hit.value as Promise<T>;

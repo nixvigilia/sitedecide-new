@@ -104,25 +104,51 @@ export async function reverseGeocodeAdmin(point: Coordinates): Promise<AdminArea
   };
 }
 
+type SearchBoxSuggestion = {
+  name?: string;
+  mapbox_id?: string;
+};
+
+/**
+ * Search Box suggest, then retrieve. Suggest finds named places such as malls;
+ * retrieve is what returns coordinates.
+ */
 export async function geocodePlace(
   query: string,
   options: PlaceSearchOptions = {},
 ): Promise<GeocodeResult[]> {
+  const sessionToken = crypto.randomUUID();
+  const limit = options.limit ?? 5;
   const params: Record<string, string> = {
     q: query,
-    limit: String(options.limit ?? 5),
+    limit: String(limit),
+    session_token: sessionToken,
   };
-  if (options.country) params.country = options.country;
+  if (options.country) params.country = options.country.toLowerCase();
   if (options.proximity) {
     params.proximity = `${options.proximity.longitude},${options.proximity.latitude}`;
   }
 
-  const data = await mapboxGet<{ features: GeoJsonFeature[] }>(
-    "/search/searchbox/v1/forward",
+  const data = await mapboxGet<{ suggestions?: SearchBoxSuggestion[] }>(
+    "/search/searchbox/v1/suggest",
     params,
   );
-
-  return data.features.map((feature) => toGeocodeResult(feature, query));
+  const suggestions = (data.suggestions ?? []).filter((item) => item.mapbox_id).slice(0, limit);
+  const retrieved = await Promise.all(
+    suggestions.map(async (suggestion) => {
+      try {
+        const detail = await mapboxGet<{ features?: GeoJsonFeature[] }>(
+          `/search/searchbox/v1/retrieve/${encodeURIComponent(suggestion.mapbox_id!)}`,
+          { session_token: sessionToken },
+        );
+        const feature = detail.features?.[0];
+        return feature ? toGeocodeResult(feature, suggestion.name || query) : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return retrieved.filter((place): place is GeocodeResult => place != null);
 }
 
 /**
