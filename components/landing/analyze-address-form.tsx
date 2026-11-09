@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { AddressSearchModal, placeLabel, type AddressSelection } from "@/components/landing/address-search-modal";
 import { findBusinessCategory, searchBusinessCategories, type BusinessCategoryId } from "@/lib/map/categories";
@@ -64,11 +65,11 @@ export function AnalyzeAddressForm() {
               required
               value={country ?? ""}
             >
-              <option disabled value="">
+              <option className="bg-white text-[#0f172a]" disabled value="">
                 Select a country
               </option>
               {countryOptions.map((option) => (
-                <option key={option.code} value={option.code}>
+                <option className="bg-white text-[#0f172a]" key={option.code} value={option.code}>
                   {option.label}
                 </option>
               ))}
@@ -86,6 +87,7 @@ export function AnalyzeAddressForm() {
             className="flex h-14 items-center gap-2 rounded-2xl border border-[#475569] bg-[#1e293b] px-4 text-left hover:border-[#3b66f5]"
             onClick={() => {
               if (!country) {
+                toast.error("Select country first");
                 document.getElementById("analyze-country")?.focus();
                 return;
               }
