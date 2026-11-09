@@ -185,6 +185,7 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
         .catch(() => {
           if (searchIdRef.current !== requestId) return;
           setSuggestions([]);
+          setNotice("Search failed. Try again in a moment.");
           setStatus("error");
           setShowMap(true);
         });
@@ -291,14 +292,9 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
           </span>
 
           {status === "loading" ? <p className="mt-3 text-[13px] text-[#94a3b8]">Searching…</p> : null}
-          {status === "error" ? (
+          {status === "error" || status === "empty" ? (
             <p className="mt-3 text-[13px] leading-[18px] text-[#cbd5e1]">
-              {notice ?? "Address search is unavailable right now. You can still pin the location on the map."}
-            </p>
-          ) : null}
-          {status === "empty" ? (
-            <p className="mt-3 text-[13px] leading-[18px] text-[#cbd5e1]">
-              No address matched that search. Click the map to drop a pin where the location is.
+              {notice ?? "Search for the street address. If it does not come up, pin it on the map."}
             </p>
           ) : null}
 

@@ -23,11 +23,6 @@ function sign(payload: string) {
   return createHmac("sha256", key).update(payload).digest("base64url");
 }
 
-function sameSite(left: string, right: string) {
-  const host = (value: string) => value.replace(/^www\./, "");
-  return host(left) === host(right);
-}
-
 export async function hasAddressSearchGrant() {
   if (!turnstileConfigured()) return process.env.NODE_ENV !== "production";
   await connection();
@@ -48,24 +43,19 @@ async function grantAddressSearch() {
   const sig = sign(exp);
   if (!sig) return;
   await connection();
-  try {
-    (await cookies()).set(COOKIE, `${exp}.${sig}`, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: GRANT_MS / 1000,
-    });
-  } catch {
-    // A failed grant cookie must not turn a passed challenge into a 500.
-  }
+  (await cookies()).set(COOKIE, `${exp}.${sig}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: GRANT_MS / 1000,
+  });
 }
 
 async function requestHostname() {
   await connection();
-  const headerList = await headers();
-  const host = (headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "").split(",")[0]?.trim() ?? "";
-  return host.split(":")[0]?.toLowerCase() ?? "";
+  const host = (await headers()).get("host")?.split(":")[0]?.toLowerCase() ?? "";
+  return host;
 }
 
 export async function verifyTurnstileToken(token: string | null | undefined, action: string) {
@@ -84,17 +74,13 @@ export async function verifyTurnstileToken(token: string | null | undefined, act
   const result = (await response.json()) as { success?: boolean; action?: string; hostname?: string };
   if (result.success !== true || result.action !== action) return false;
   const hostname = (result.hostname ?? "").toLowerCase();
-  return Boolean(hostname) && sameSite(hostname, await requestHostname());
+  return Boolean(hostname) && hostname === (await requestHostname());
 }
 
 /** A Turnstile token is single-use. After it passes, a short-lived cookie covers later keystrokes. */
 export async function authorizePublicAddressSearch(token?: string | null) {
-  try {
-    if (await hasAddressSearchGrant()) return true;
-    if (!(await verifyTurnstileToken(token, ACTION))) return false;
-    if (turnstileConfigured()) await grantAddressSearch();
-    return true;
-  } catch {
-    return false;
-  }
+  if (await hasAddressSearchGrant()) return true;
+  if (!(await verifyTurnstileToken(token, ACTION))) return false;
+  if (turnstileConfigured()) await grantAddressSearch();
+  return true;
 }
