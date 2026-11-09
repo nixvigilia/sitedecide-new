@@ -51,6 +51,8 @@ type AnalysisMapProps = {
   /** Sends a sample question into the chat. The control is hidden when omitted. */
   onAsk?: (question: string) => void;
   askEnabled?: boolean;
+  /** Blocks map edits while a chat reply is still generating. */
+  editsLocked?: boolean;
   onViewChange?: (view: MapView) => void;
   onMarkerColorChange?: (group: string, color: string) => void;
   onContourColorChange?: (minute: number, color: string) => void;
@@ -64,6 +66,7 @@ export function AnalysisMap({
   businessCategory = null,
   onAsk,
   askEnabled = true,
+  editsLocked = false,
   onViewChange,
   onMarkerColorChange,
   onContourColorChange,
@@ -75,6 +78,7 @@ export function AnalysisMap({
   const initialViewRef = useRef(view);
   const viewRef = useRef(view);
   const onViewChangeRef = useRef(onViewChange);
+  const editsLockedRef = useRef(editsLocked);
   const labelEditRef = useRef(0);
   const isoRequestRef = useRef(0);
   const framedRef = useRef<string | null>(null);
@@ -103,11 +107,12 @@ export function AnalysisMap({
   useEffect(() => {
     viewRef.current = view;
     onViewChangeRef.current = onViewChange;
-  }, [onViewChange, view]);
+    editsLockedRef.current = editsLocked;
+  }, [editsLocked, onViewChange, view]);
 
   const moveSitePin = useCallback((point: MapView["center"]) => {
     const notify = onViewChangeRef.current;
-    if (!notify) return;
+    if (!notify || editsLockedRef.current) return;
     const current = viewRef.current;
     if (!current.markers.some((marker) => marker.kind === "site")) return;
 
@@ -127,7 +132,7 @@ export function AnalysisMap({
 
   const updateIsochrone = useCallback((isochrone: Isochrone | null) => {
     const notify = onViewChangeRef.current;
-    if (!notify) return;
+    if (!notify || editsLockedRef.current) return;
     const current = viewRef.current;
     if (!isochrone) {
       const next: MapView = { ...current };
@@ -155,7 +160,7 @@ export function AnalysisMap({
 
   const patchMarkers = useCallback((next: MapMarker[], focus?: MapView["focus"]) => {
     const notify = onViewChangeRef.current;
-    if (!notify) return;
+    if (!notify || editsLockedRef.current) return;
     const current = viewRef.current;
     const view: MapView = { ...current, markers: next };
     if (focus) view.focus = focus;
@@ -179,6 +184,7 @@ export function AnalysisMap({
 
   const renameMarker = useCallback(
     (target: MapMarker, label: string) => {
+      if (editsLockedRef.current) return;
       const name = label.trim().slice(0, 120);
       if (!name || name === target.label) return;
       const current = viewRef.current;
@@ -193,6 +199,7 @@ export function AnalysisMap({
   );
 
   const moveMarker = useCallback((target: MapMarker, point: MapView["center"]) => {
+    if (editsLockedRef.current) return;
     const current = viewRef.current;
     onViewChangeRef.current?.({
       ...current,
@@ -203,7 +210,7 @@ export function AnalysisMap({
   }, []);
 
   const removeMarker = useCallback((target: MapMarker) => {
-    if (target.kind === "site") return;
+    if (editsLockedRef.current || target.kind === "site") return;
     const current = viewRef.current;
     onViewChangeRef.current?.({
       ...current,
@@ -213,7 +220,7 @@ export function AnalysisMap({
 
   const showCategory = useCallback((categoryId: string) => {
     const notify = onViewChangeRef.current;
-    if (!notify || categoryBusy) return;
+    if (!notify || categoryBusy || editsLockedRef.current) return;
     const current = viewRef.current;
     const site = current.markers.find((marker) => marker.kind === "site");
     const center = site
@@ -251,7 +258,7 @@ export function AnalysisMap({
 
   const removeMarkerKind = useCallback((group: string) => {
     const notify = onViewChangeRef.current;
-    if (!notify || group === "site") return;
+    if (!notify || editsLockedRef.current || group === "site") return;
     const current = viewRef.current;
     notify({
       ...current,
@@ -428,10 +435,12 @@ export function AnalysisMap({
       const isSite = item.kind === "site";
       const color = markerColor(item, markerColors);
       const popup = new mapboxgl.Popup({ offset: isSite ? 24 : 16, closeButton: true, closeOnClick: true }).setDOMContent(
-        markerNameEditor(item, {
-          onRename: (label) => renameMarker(item, label),
-          onRemove: isSite ? undefined : () => removeMarker(item),
-        }),
+        editsLocked
+          ? markerLabel(item.label)
+          : markerNameEditor(item, {
+              onRename: (label) => renameMarker(item, label),
+              onRemove: isSite ? undefined : () => removeMarker(item),
+            }),
       );
       popup.on("open", () => {
         const field = popup.getElement()?.querySelector("input");
@@ -446,7 +455,7 @@ export function AnalysisMap({
         .setPopup(popup)
         .addTo(map);
       marker.getElement().style.zIndex = isSite ? "4" : "1";
-      if (onViewChangeRef.current) {
+      if (onViewChangeRef.current && !editsLocked) {
         marker.setDraggable(true);
         marker.on("dragend", () => {
           const { lng, lat } = marker.getLngLat();
@@ -527,7 +536,7 @@ export function AnalysisMap({
         duration: 800,
       });
     }
-  }, [isReady, markerColors, hiddenNameKeys, moveMarker, removeMarker, renameMarker, view]);
+  }, [editsLocked, isReady, markerColors, hiddenNameKeys, moveMarker, removeMarker, renameMarker, view]);
 
   useEffect(() => {
     const current = mapRef.current;
@@ -604,26 +613,56 @@ export function AnalysisMap({
   return (
     <div className={cn("relative h-full w-full", className)}>
       <div className="sitedecide-map h-full w-full" ref={containerRef} />
+      {editsLocked ? (
+        <div
+          className="pointer-events-none absolute inset-0 z-[5] bg-white/35"
+          aria-hidden
+        />
+      ) : null}
       {onViewChange ? (
         <div className="absolute top-3 left-3 z-10 flex w-[min(16rem,calc(100%-4.5rem))] flex-col gap-2">
-          <MapControls isLoading={isLoading} onIsochroneChange={updateIsochrone} view={view} />
-          <NearbyCategoryPicker busy={categoryBusy} onSelect={showCategory} status={categoryStatus} />
-          <MapLegend
-            colors={markerColors}
-            contourColors={contourColors}
-            onColorChange={onMarkerColorChange}
-            onContourColorChange={onContourColorChange}
-            hiddenNameKeys={hiddenNameKeys}
-            onRemoveContour={removeContour}
-            onRemoveKind={removeMarkerKind}
-            onRenameGroup={renameGroup}
-            onToggleNames={(key) =>
-              setHiddenNameKeys((current) =>
-                current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
-              )
-            }
-            view={view}
-          />
+          {editsLocked ? (
+            <div
+              className="flex items-center gap-2 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-2 text-[11px] font-semibold text-primary shadow-level-1"
+              role="status"
+            >
+              <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
+              Updating the map. Editing is paused until this reply finishes.
+            </div>
+          ) : null}
+          <div className={cn("flex flex-col gap-2", editsLocked && "pointer-events-none opacity-45")}>
+            <MapControls
+              disabled={editsLocked}
+              isLoading={isLoading}
+              onIsochroneChange={updateIsochrone}
+              view={view}
+            />
+            <NearbyCategoryPicker
+              busy={categoryBusy}
+              disabled={editsLocked}
+              onSelect={showCategory}
+              status={categoryStatus}
+            />
+            <MapLegend
+              colors={markerColors}
+              contourColors={contourColors}
+              hiddenNameKeys={hiddenNameKeys}
+              onColorChange={editsLocked ? undefined : onMarkerColorChange}
+              onContourColorChange={editsLocked ? undefined : onContourColorChange}
+              onRemoveContour={editsLocked ? undefined : removeContour}
+              onRemoveKind={editsLocked ? undefined : removeMarkerKind}
+              onRenameGroup={editsLocked ? undefined : renameGroup}
+              onToggleNames={
+                editsLocked
+                  ? undefined
+                  : (key) =>
+                      setHiddenNameKeys((current) =>
+                        current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+                      )
+              }
+              view={view}
+            />
+          </div>
         </div>
       ) : null}
       {isReady ? (
@@ -726,6 +765,17 @@ function sameMarker(a: MapMarker, b: MapMarker) {
     a.latitude === b.latitude &&
     a.longitude === b.longitude
   );
+}
+
+function markerLabel(label: string) {
+  const text = document.createElement("p");
+  text.textContent = label;
+  text.style.margin = "0";
+  text.style.maxWidth = "200px";
+  text.style.fontSize = "12px";
+  text.style.fontWeight = "600";
+  text.style.color = "#1e2b4d";
+  return text;
 }
 
 function markerNameEditor(

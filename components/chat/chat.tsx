@@ -333,6 +333,7 @@ export function Chat({
       <MapPanel
         askEnabled={chatReady && !isBusy}
         businessCategory={businessCategory}
+        editsLocked={isBusy}
         isOpen={isMapOpen}
         onOperatingModelChange={(model) => {
           setOperatingModel(model);

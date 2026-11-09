@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils";
 
 export function NearbyCategoryPicker({
   busy,
+  disabled = false,
   status,
   onSelect,
 }: {
   busy: boolean;
+  disabled?: boolean;
   status: string | null;
   onSelect: (categoryId: BusinessCategoryId) => void;
 }) {
@@ -19,6 +21,10 @@ export function NearbyCategoryPicker({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const results = useMemo(() => searchBusinessCategories(query, 8), [query]);
+
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,13 +50,16 @@ export function NearbyCategoryPicker({
           aria-expanded={open}
           autoComplete="off"
           className="w-full rounded-md border border-primary/15 bg-white px-2 py-1 text-[11px] text-primary outline-none placeholder:text-outline focus:border-primary disabled:opacity-60"
-          disabled={busy}
+          disabled={busy || disabled}
           id={`${listId}-input`}
           onChange={(event) => {
+            if (disabled) return;
             setQuery(event.target.value);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            if (!disabled) setOpen(true);
+          }}
           placeholder="Café, bank, school…"
           role="combobox"
           value={query}
@@ -68,7 +77,9 @@ export function NearbyCategoryPicker({
                     "w-full px-2 py-1 text-left text-[11px] text-primary hover:bg-surface-container-low",
                     busy && "pointer-events-none opacity-60",
                   )}
+                  disabled={disabled}
                   onClick={() => {
+                    if (disabled) return;
                     setQuery("");
                     setOpen(false);
                     onSelect(category.id);

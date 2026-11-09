@@ -19,10 +19,11 @@ const PROFILES: { id: IsochroneProfile; label: string }[] = [
 type MapControlsProps = {
   view: MapView;
   isLoading: boolean;
+  disabled?: boolean;
   onIsochroneChange: (isochrone: Isochrone | null) => void;
 };
 
-export function MapControls({ view, isLoading, onIsochroneChange }: MapControlsProps) {
+export function MapControls({ view, isLoading, disabled = false, onIsochroneChange }: MapControlsProps) {
   const [profile, setProfile] = useState<IsochroneProfile>(view.isochrone?.profile ?? "driving");
   const selected = new Set(view.isochrone?.contoursMinutes ?? []);
 
@@ -31,6 +32,7 @@ export function MapControls({ view, isLoading, onIsochroneChange }: MapControlsP
   }, [view.isochrone]);
 
   function toggleMinute(minute: number) {
+    if (disabled) return;
     const next = new Set(selected);
     if (next.has(minute)) {
       next.delete(minute);
@@ -53,10 +55,12 @@ export function MapControls({ view, isLoading, onIsochroneChange }: MapControlsP
                 profile === item.id
                   ? "bg-primary text-on-primary"
                   : "text-slate hover:bg-surface-container-low",
+                disabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
               )}
+              disabled={disabled}
               key={item.id}
               onClick={() => {
-                if (profile === item.id && view.isochrone) return;
+                if (disabled || (profile === item.id && view.isochrone)) return;
                 setProfile(item.id);
                 if (!view.isochrone) return;
                 onIsochroneChange({
@@ -69,7 +73,9 @@ export function MapControls({ view, isLoading, onIsochroneChange }: MapControlsP
               {item.label}
             </button>
           ))}
-          {isLoading ? <span className="ml-auto text-[11px] text-outline">Updating…</span> : null}
+          {isLoading && !disabled ? (
+            <span className="ml-auto text-[11px] text-outline">Updating…</span>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-1">
           {CONTOUR_MINUTE_CHOICES.map((minute) => {
@@ -83,9 +89,9 @@ export function MapControls({ view, isLoading, onIsochroneChange }: MapControlsP
                   isSelected
                     ? "bg-secondary-container text-on-secondary-container"
                     : "text-slate hover:bg-surface-container-low",
-                  isDisabled && "cursor-not-allowed opacity-40 hover:bg-transparent",
+                  (disabled || isDisabled) && "cursor-not-allowed opacity-40 hover:bg-transparent",
                 )}
-                disabled={isDisabled}
+                disabled={disabled || isDisabled}
                 key={minute}
                 onClick={() => toggleMinute(minute)}
                 type="button"
