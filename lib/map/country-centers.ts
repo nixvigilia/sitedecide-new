@@ -1,0 +1,53 @@
+import type { IsoCountryCode } from "@/lib/map/countries";
+
+/** Approximate country centers for the public pin map. Avoids a geocode just to frame the map. */
+const CENTERS: Partial<Record<IsoCountryCode, { latitude: number; longitude: number }>> = {
+  AE: { latitude: 24.4, longitude: 54.4 },
+  AR: { latitude: -34.6, longitude: -58.4 },
+  AT: { latitude: 47.5, longitude: 14.6 },
+  AU: { latitude: -25.3, longitude: 133.8 },
+  BE: { latitude: 50.5, longitude: 4.5 },
+  BR: { latitude: -14.2, longitude: -51.9 },
+  CA: { latitude: 56.1, longitude: -106.3 },
+  CH: { latitude: 46.8, longitude: 8.2 },
+  CL: { latitude: -35.7, longitude: -71.5 },
+  CN: { latitude: 35.9, longitude: 104.2 },
+  CO: { latitude: 4.6, longitude: -74.3 },
+  DE: { latitude: 51.2, longitude: 10.4 },
+  DK: { latitude: 56.3, longitude: 9.5 },
+  EG: { latitude: 26.8, longitude: 30.8 },
+  ES: { latitude: 40.5, longitude: -3.7 },
+  FI: { latitude: 61.9, longitude: 25.7 },
+  FR: { latitude: 46.2, longitude: 2.2 },
+  GB: { latitude: 54.0, longitude: -2.5 },
+  GR: { latitude: 39.1, longitude: 21.8 },
+  HK: { latitude: 22.3, longitude: 114.2 },
+  ID: { latitude: -2.5, longitude: 118.0 },
+  IE: { latitude: 53.4, longitude: -8.2 },
+  IL: { latitude: 31.5, longitude: 34.8 },
+  IN: { latitude: 22.0, longitude: 79.0 },
+  IT: { latitude: 42.8, longitude: 12.6 },
+  JP: { latitude: 36.2, longitude: 138.3 },
+  KR: { latitude: 35.9, longitude: 127.8 },
+  MX: { latitude: 23.6, longitude: -102.5 },
+  MY: { latitude: 4.2, longitude: 101.9 },
+  NL: { latitude: 52.1, longitude: 5.3 },
+  NO: { latitude: 60.5, longitude: 8.5 },
+  NZ: { latitude: -40.9, longitude: 174.9 },
+  PH: { latitude: 12.9, longitude: 121.8 },
+  PL: { latitude: 51.9, longitude: 19.1 },
+  PT: { latitude: 39.4, longitude: -8.2 },
+  SA: { latitude: 23.9, longitude: 45.1 },
+  SE: { latitude: 60.1, longitude: 18.6 },
+  SG: { latitude: 1.35, longitude: 103.8 },
+  TH: { latitude: 15.9, longitude: 100.9 },
+  TR: { latitude: 39.0, longitude: 35.2 },
+  TW: { latitude: 23.7, longitude: 121.0 },
+  US: { latitude: 39.8, longitude: -98.6 },
+  VN: { latitude: 14.1, longitude: 108.3 },
+  ZA: { latitude: -30.6, longitude: 22.9 },
+};
+
+export function countryCenter(code: IsoCountryCode) {
+  return CENTERS[code] ?? null;
+}

@@ -1,0 +1,209 @@
+// Application schema. Platform behavior (RLS, policies, triggers, PostGIS,
+// specialized indexes) lives in supabase/migrations. See docs/database-migrations.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ChatVisibility {
+  private
+  public
+
+  @@map("chat_visibility")
+}
+
+enum SecuritySeverity {
+  info
+  low
+  medium
+  high
+  critical
+
+  @@map("security_severity")
+}
+
+enum AppLogLevel {
+  debug
+  info
+  warn
+  error
+  fatal
+
+  @@map("app_log_level")
+}
+
+/// One row per Supabase Auth user. `id` equals `auth.users.id`; rows are
+/// created and removed by the auth trigger in supabase/migrations.
+model Profile {
+  id                String   @id @db.Uuid
+  email             String?
+  fullName          String?  @map("full_name")
+  avatarUrl         String?  @map("avatar_url")
+  /// ISO 3166-1 alpha-2; narrows Mapbox place search when set.
+  searchCountryCode String?  @map("search_country_code") @db.Char(2)
+  /// Set only through the admin grant transaction or the documented SQL bootstrap.
+  isAdmin           Boolean  @default(false) @map("is_admin")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chats    Chat[]
+  analyses Analysis[]
+
+  @@map("profiles")
+}
+
+model Chat {
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @map("user_id") @db.Uuid
+  title              String
+  visibility         ChatVisibility @default(private)
+  /// Locked map session: site pin, overlays, isochrone. Owned by the user, not the model.
+  mapState           Json?          @map("map_state")
+  /// Mapbox Search category id for competitor scans (e.g. cafe, office).
+  businessCategoryId String?        @map("business_category_id")
+  /// How customers buy and how the owner plans to be found. Not a research method.
+  operatingModel     Json?          @map("operating_model")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+  votes    Vote[]
+  analyses Analysis[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("chats")
+}
+
+/// `parts` stores AI SDK UI message parts as-is (text, tool calls, tool results).
+model Message {
+  id          String   @id
+  chatId      String   @map("chat_id") @db.Uuid
+  role        String
+  parts       Json
+  attachments Json     @default("[]")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  chat  Chat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  votes Vote[]
+
+  @@index([chatId, createdAt])
+  @@map("messages")
+}
+
+model Vote {
+  chatId    String  @map("chat_id") @db.Uuid
+  messageId String  @map("message_id")
+  isUpvoted Boolean @map("is_upvoted")
+
+  chat    Chat    @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, messageId])
+  @@index([messageId])
+  @@map("votes")
+}
+
+/// A saved location analysis. The PostGIS geography index over
+/// (longitude, latitude) is owned by supabase/migrations.
+model Analysis {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  chatId     String?  @map("chat_id") @db.Uuid
+  title      String
+  summary    String?
+  placeName  String?  @map("place_name")
+  latitude   Float
+  longitude  Float
+  mapState   Json?    @map("map_state")
+  /// Structured site assessment (lib/assessment/schema.ts): methodology version,
+  /// dimension scores, metrics, provenance, and findings. Computed server-side.
+  assessment Json?
+  /// Development outlook and hazard screening (lib/site-context/schema.ts).
+  /// Point-in-time snapshot, kept separate from the scored assessment.
+  siteContext Json? @map("site_context")
+  /// Researched demographics with page-checked sources (lib/ai/schemas/research-finding.ts).
+  /// Context only: never read by the scoring methodology.
+  researchContext Json? @map("research_context")
+  /// Business-specific demand research (lib/ai/schemas/market-opportunity.ts).
+  /// Context only: never read by the scoring methodology.
+  marketContext Json? @map("market_context")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chat Chat?   @relation(fields: [chatId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([chatId])
+  @@map("analyses")
+}
+
+/// Append-only user and admin activity. No foreign key: profile deletion must not erase history.
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId      String?  @map("actor_id") @db.Uuid
+  action       String   @db.VarChar(64)
+  resourceType String   @map("resource_type") @db.VarChar(64)
+  resourceId   String?  @map("resource_id") @db.VarChar(128)
+  requestId    String?  @map("request_id") @db.VarChar(64)
+  ipAddress    String?  @map("ip_address") @db.VarChar(64)
+  userAgent    String?  @map("user_agent") @db.VarChar(512)
+  metadata     Json     @default("{}")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([requestId])
+  @@index([action])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
+
+/// Append-only security signals. Severity is classified in application code.
+model SecurityEvent {
+  id             String           @id @default(uuid()) @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId        String?          @map("actor_id") @db.Uuid
+  severity       SecuritySeverity
+  classification String           @db.VarChar(64)
+  requestId      String?          @map("request_id") @db.VarChar(64)
+  ipAddress      String?          @map("ip_address") @db.VarChar(64)
+  userAgent      String?          @map("user_agent") @db.VarChar(512)
+  metadata       Json             @default("{}")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([requestId])
+  @@index([severity])
+  @@index([classification])
+  @@map("security_events")
+}
+
+/// Warn, error, and fatal application logs. Debug and info stay on stdout.
+model AppLog {
+  id          String      @id @default(uuid()) @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  actorId     String?     @map("actor_id") @db.Uuid
+  level       AppLogLevel
+  service     String      @db.VarChar(64)
+  environment String      @db.VarChar(32)
+  errorName   String?     @map("error_name") @db.VarChar(128)
+  errorCode   String?     @map("error_code") @db.VarChar(64)
+  message     String      @db.Text
+  stack       String?     @db.Text
+  requestId   String?     @map("request_id") @db.VarChar(64)
+  metadata    Json        @default("{}")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([requestId])
+  @@index([level])
+  @@index([service])
+  @@map("app_logs")
+}

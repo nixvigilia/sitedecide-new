@@ -86,6 +86,7 @@ const MAG_ARAL_POST_SLUGS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  productionBrowserSourceMaps: false,
   async redirects() {
     return MAG_ARAL_POST_SLUGS.map((slug) => ({
       source: `/posts/${slug}`,
@@ -93,6 +94,7 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
+  serverExternalPackages: ["unpdf"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
