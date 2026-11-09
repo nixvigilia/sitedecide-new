@@ -207,23 +207,22 @@ export default function Home() {
         <script dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} type="application/ld+json" />
 
         <section className="relative w-full scroll-mt-24 overflow-hidden bg-[#0f172a] pt-16 pb-24 sm:pt-24" id="overview">
-          <div className="pointer-events-none absolute -top-40 left-1/2 h-[550px] w-[1100px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-[#3b66f5]/20 via-[#3b66f5]/15 to-transparent blur-[110px]" />
-          <div className="pointer-events-none absolute top-1/3 -left-32 h-[400px] w-[600px] rounded-full bg-[#3b66f5]/10 blur-[130px]" />
-          <div className="pointer-events-none absolute -right-20 bottom-10 h-[500px] w-[500px] rounded-full bg-[#3b66f5]/10 blur-[120px]" />
+          <div className="pointer-events-none absolute -top-40 left-1/2 hidden h-[550px] w-[1100px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-[#3b66f5]/20 via-[#3b66f5]/15 to-transparent blur-[110px] sm:block" />
+          <div className="pointer-events-none absolute top-1/3 -left-32 hidden h-[400px] w-[600px] rounded-full bg-[#3b66f5]/10 blur-[130px] sm:block" />
+          <div className="pointer-events-none absolute -right-20 bottom-10 hidden h-[500px] w-[500px] rounded-full bg-[#3b66f5]/10 blur-[120px] sm:block" />
           <div className="relative mx-auto flex w-full max-w-[1240px] flex-col items-center px-5 text-center sm:px-8">
             <h1
               className="max-w-4xl text-[36px] leading-[44px] font-bold tracking-[-0.02em] text-[#f8fafc] sm:text-[56px] sm:leading-[64px] sm:tracking-[-0.03em]"
-              data-reveal="load"
             >
               Is this the right location{" "}
               <span className="mx-1 inline-flex -rotate-1 items-center rounded-full bg-[#3b66f5] px-4 py-0.5 align-middle text-[0.72em] leading-normal font-bold text-[#ffffff] shadow-md">
                 for your business?
               </span>
             </h1>
-            <p className="mt-6 max-w-2xl text-[16px] leading-[26px] text-[#cbd5e1]" data-reveal="load">
+            <p className="mt-6 max-w-2xl text-[16px] leading-[26px] text-[#cbd5e1]">
               Find out what&apos;s around a location, how accessible it is, and whether the area could work for your business before you commit.
             </p>
-            <div className="relative z-20 mt-10 flex w-full justify-center" data-reveal="load" id="analyze">
+            <div className="relative z-20 mt-10 flex w-full justify-center" id="analyze">
               <AnalyzeAddressForm />
             </div>
             <WorkspacePreview />
