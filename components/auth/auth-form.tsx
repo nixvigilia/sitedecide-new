@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useActionState, useCallback, useEffect, useState } from "react";
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   resendConfirmation,
@@ -12,6 +19,7 @@ import {
   type AuthFormState,
 } from "@/app/actions/auth";
 import { AuthMessage } from "@/components/auth/auth-message";
+import { PasswordInput } from "@/components/auth/password-input";
 import { PasswordRequirements } from "@/components/auth/password-requirements";
 import { SignupTurnstile } from "@/components/auth/signup-turnstile";
 import { Button } from "@/components/ui/button";
@@ -48,6 +56,14 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [turnstileReset, setTurnstileReset] = useState(0);
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const onTurnstileToken = useCallback((token: string) => setTurnstileToken(token), []);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const submitted = useRef(false);
+
+  useEffect(() => {
+    if (!submitted.current || isPending) return;
+    if (state.status === "success" && state.code === "confirm_email") setNoticeOpen(true);
+    if (state.status === "error" && state.code === "account_exists") setNoticeOpen(true);
+  }, [isPending, state]);
 
   useEffect(() => {
     if (isLogin || state.status !== "error") return;
@@ -90,7 +106,13 @@ export function AuthForm({ mode }: AuthFormProps) {
         <span className="h-px flex-1 bg-[#e2e8f0]" />
       </div>
 
-      <form action={formAction} className="flex flex-col gap-4">
+      <form
+        action={formAction}
+        className="flex flex-col gap-4"
+        onSubmit={() => {
+          submitted.current = true;
+        }}
+      >
         <input name="next" type="hidden" value={next} />
         {!isLogin ? (
           <div className="flex flex-col gap-1.5">
@@ -113,6 +135,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <Input
             autoComplete="email"
             className="h-12 rounded-2xl border-[#e2e8f0] shadow-none"
+            defaultValue={isLogin ? (searchParams.get("email") ?? "") : undefined}
             id="email"
             name="email"
             placeholder="you@company.com"
@@ -124,7 +147,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <Label className="text-[12px] font-semibold text-[#334155]" htmlFor="password">
             Password
           </Label>
-          <Input
+          <PasswordInput
             autoComplete={isLogin ? "current-password" : "new-password"}
             className="h-12 rounded-2xl border-[#e2e8f0] shadow-none"
             id="password"
@@ -132,7 +155,6 @@ export function AuthForm({ mode }: AuthFormProps) {
             name="password"
             onChange={(event) => setPassword(event.target.value)}
             required
-            type="password"
             value={isLogin ? undefined : password}
           />
           {!isLogin ? <PasswordRequirements password={password} /> : null}
@@ -142,13 +164,12 @@ export function AuthForm({ mode }: AuthFormProps) {
             <Label className="text-[12px] font-semibold text-[#334155]" htmlFor="confirmPassword">
               Confirm password
             </Label>
-            <Input
+            <PasswordInput
               autoComplete="new-password"
               className="h-12 rounded-2xl border-[#e2e8f0] shadow-none"
               id="confirmPassword"
               name="confirmPassword"
               required
-              type="password"
             />
           </div>
         ) : (
@@ -160,12 +181,15 @@ export function AuthForm({ mode }: AuthFormProps) {
           </Link>
         )}
 
-        {state.status === "error" || (queryError && state.status === "idle") ? (
-          <AuthMessage tone="error">
-            {state.status === "error" ? state.message : queryError}
-          </AuthMessage>
+        {state.status === "error" && state.code !== "account_exists" ? (
+          <AuthMessage tone="error">{state.message}</AuthMessage>
         ) : null}
-        {state.status === "success" ? <AuthMessage tone="success">{state.message}</AuthMessage> : null}
+        {queryError && state.status === "idle" ? (
+          <AuthMessage tone="error">{queryError}</AuthMessage>
+        ) : null}
+        {state.status === "success" && state.code !== "confirm_email" ? (
+          <AuthMessage tone="success">{state.message}</AuthMessage>
+        ) : null}
         {resendState.status === "error" ? (
           <AuthMessage tone="error">{resendState.message}</AuthMessage>
         ) : null}
@@ -218,6 +242,25 @@ export function AuthForm({ mode }: AuthFormProps) {
         </form>
       ) : null}
 
+      {noticeOpen && state.status === "success" && state.code === "confirm_email" ? (
+        <AuthNotice
+          actionHref={`/login?next=${encodeURIComponent(next)}`}
+          actionLabel="Go to sign in"
+          title="Confirm your email"
+        >
+          {state.message}
+        </AuthNotice>
+      ) : null}
+      {noticeOpen && state.status === "error" && state.code === "account_exists" ? (
+        <AuthNotice
+          actionHref={`/login?next=${encodeURIComponent(next)}&email=${encodeURIComponent(state.email ?? "")}`}
+          actionLabel="Sign in"
+          title="Account already exists"
+        >
+          {state.message}
+        </AuthNotice>
+      ) : null}
+
       <p className="text-center text-[13px] leading-[18px] text-[#475569]">
         {isLogin ? "New to SiteDecide? " : "Already have an account? "}
         <Link
@@ -227,6 +270,40 @@ export function AuthForm({ mode }: AuthFormProps) {
           {isLogin ? "Create an account" : "Sign in"}
         </Link>
       </p>
+    </div>
+  );
+}
+
+function AuthNotice({
+  title,
+  actionHref,
+  actionLabel,
+  children,
+}: {
+  title: string;
+  actionHref: string;
+  actionLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/50 p-4">
+      <div
+        aria-labelledby="auth-notice-title"
+        aria-modal="true"
+        className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-[0_24px_60px_rgba(15,23,42,0.22)]"
+        role="dialog"
+      >
+        <h2 className="text-[20px] leading-7 font-bold tracking-tight text-[#0f172a]" id="auth-notice-title">
+          {title}
+        </h2>
+        <p className="mt-2 text-[14px] leading-[22px] text-[#475569]">{children}</p>
+        <Button
+          asChild
+          className="mt-6 h-12 w-full rounded-full bg-[#3b66f5] text-[14px] text-white shadow-[0_10px_30px_rgba(59,102,245,0.28)] hover:bg-[#254be3]"
+        >
+          <Link href={actionHref}>{actionLabel}</Link>
+        </Button>
+      </div>
     </div>
   );
 }

@@ -61,6 +61,17 @@ export async function findProfileIsAdmin(id: string) {
   return profile?.isAdmin === true;
 }
 
+/** Auth user row used to tell a new signup from an email that already has an account. */
+export async function findAuthUserByEmail(email: string) {
+  const rows = await prisma.$queryRaw<Array<{ id: string; confirmed: boolean }>>`
+    select id::text as id, (email_confirmed_at is not null) as confirmed
+    from auth.users
+    where lower(email) = lower(${email})
+    limit 1
+  `;
+  return rows[0] ?? null;
+}
+
 export async function findProfileByEmail(email: string) {
   return prisma.profile.findFirst({
     where: { email: { equals: email, mode: "insensitive" } },

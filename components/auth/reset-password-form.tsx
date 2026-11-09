@@ -5,9 +5,9 @@ import { useActionState, useState } from "react";
 
 import { updatePassword, type AuthFormState } from "@/app/actions/auth";
 import { AuthMessage } from "@/components/auth/auth-message";
+import { PasswordInput } from "@/components/auth/password-input";
 import { PasswordRequirements } from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export function ResetPasswordForm({ canReset }: { canReset: boolean }) {
@@ -38,14 +38,13 @@ export function ResetPasswordForm({ canReset }: { canReset: boolean }) {
             <Label className="text-[12px] font-semibold text-[#334155]" htmlFor="password">
               New password
             </Label>
-            <Input
+            <PasswordInput
               autoComplete="new-password"
               className="h-12 rounded-2xl border-[#e2e8f0] shadow-none"
               id="password"
               name="password"
               onChange={(event) => setPassword(event.target.value)}
               required
-              type="password"
               value={password}
             />
             <PasswordRequirements password={password} />
@@ -54,13 +53,12 @@ export function ResetPasswordForm({ canReset }: { canReset: boolean }) {
             <Label className="text-[12px] font-semibold text-[#334155]" htmlFor="confirmPassword">
               Confirm password
             </Label>
-            <Input
+            <PasswordInput
               autoComplete="new-password"
               className="h-12 rounded-2xl border-[#e2e8f0] shadow-none"
               id="confirmPassword"
               name="confirmPassword"
               required
-              type="password"
             />
           </div>
           {state.status === "error" ? <AuthMessage tone="error">{state.message}</AuthMessage> : null}

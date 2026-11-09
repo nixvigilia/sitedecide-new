@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { AuthPageSlot } from "@/components/auth/auth-page-slot";
 import { Wordmark } from "@/components/landing/wordmark";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
@@ -11,7 +12,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="relative my-auto flex w-full max-w-md flex-col items-center">
         <Wordmark className="mb-8" href="/" />
         <div className="w-full rounded-[2rem] bg-white p-8 text-[#0f172a] shadow-[0_24px_80px_rgba(0,0,0,0.35)] sm:p-10">
-          {children}
+          <AuthPageSlot>{children}</AuthPageSlot>
         </div>
       </div>
     </div>
