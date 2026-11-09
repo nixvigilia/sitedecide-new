@@ -86,6 +86,9 @@ const MAG_ARAL_POST_SLUGS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  images: {
+    qualities: [60, 75],
+  },
   productionBrowserSourceMaps: false,
   async redirects() {
     return MAG_ARAL_POST_SLUGS.map((slug) => ({

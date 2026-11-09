@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { AddressSelection } from "@/components/landing/address-search-modal";
@@ -35,7 +35,32 @@ export function AnalyzeAddressForm() {
   const [categoryQuery, setCategoryQuery] = useState("");
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [country, setCountry] = useState<IsoCountryCode | null>(null);
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [countryQuery, setCountryQuery] = useState("");
+  const countryRootRef = useRef<HTMLDivElement>(null);
   const countryOptions = useMemo(() => listCountryOptions(), []);
+  const countryMatches = useMemo(() => {
+    const query = countryQuery.trim().toLowerCase();
+    if (!query) return countryOptions;
+    return countryOptions.filter((option) => option.label.toLowerCase().includes(query) || option.code.toLowerCase().includes(query));
+  }, [countryOptions, countryQuery]);
+  const countryLabel = countryOptions.find((option) => option.code === country)?.label ?? "";
+
+  useEffect(() => {
+    if (!countryOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!countryRootRef.current?.contains(event.target as Node)) setCountryOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setCountryOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [countryOpen]);
 
   const category = findBusinessCategory(categoryId);
   const matches = useMemo(() => searchBusinessCategories(categoryQuery, 8), [categoryQuery]);
@@ -63,34 +88,63 @@ export function AnalyzeAddressForm() {
   return (
     <form className="flex w-full max-w-5xl flex-col items-stretch gap-4 text-left" onSubmit={onSubmit}>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:items-end">
-        <div className="flex flex-col gap-2">
+        <div className="relative flex flex-col gap-2" ref={countryRootRef}>
           <label className="text-[11px] leading-[14px] font-bold tracking-[0.12em] text-[#94a3b8] uppercase" htmlFor="analyze-country">
             Country
           </label>
-          <span className="flex h-14 items-center gap-2 rounded-2xl border border-[#475569] bg-[#1e293b] px-4 focus-within:border-[#3b66f5]">
-            <span className="material-symbols-outlined text-[20px] text-[#3b66f5]">public</span>
-            <select
-              className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f8fafc] outline-none"
+          <span className="flex h-14 items-center gap-2 rounded-2xl border border-[#475569] bg-[#1e293b] px-4 focus-within:border-white">
+            <span className="material-symbols-outlined text-[20px] text-[#cbd5e1]">public</span>
+            <input
+              aria-autocomplete="list"
+              aria-controls="analyze-country-list"
+              aria-expanded={countryOpen}
+              autoComplete="off"
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f8fafc] outline-none placeholder:text-[#94a3b8]"
               id="analyze-country"
               onChange={(event) => {
-                const next = normalizeCountryCode(event.target.value);
-                setCountry(next);
+                setCountryQuery(event.target.value);
+                setCountry(null);
                 setPicked(null);
-                if (next) toast.dismiss(countryToastId);
+                setCountryOpen(true);
               }}
-              required
-              value={country ?? ""}
-            >
-              <option className="bg-white text-[#0f172a]" disabled value="">
-                Select a country
-              </option>
-              {countryOptions.map((option) => (
-                <option className="bg-white text-[#0f172a]" key={option.code} value={option.code}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onFocus={() => setCountryOpen(true)}
+              placeholder="Select a country"
+              role="combobox"
+              value={countryOpen || !countryLabel ? countryQuery : countryLabel}
+            />
           </span>
+          {countryOpen ? (
+            <ul
+              className="sample-questions-scroll absolute top-full z-20 mt-2 max-h-64 w-full overflow-y-scroll overscroll-contain rounded-2xl border border-[#475569] bg-[#1e293b] py-1 shadow-[0_16px_40px_rgba(0,0,0,0.35)]"
+              id="analyze-country-list"
+              role="listbox"
+            >
+              {countryMatches.length === 0 ? (
+                <li className="px-4 py-2 text-[14px] text-[#94a3b8]">No countries match</li>
+              ) : (
+                countryMatches.map((option) => (
+                  <li key={option.code}>
+                    <button
+                      className="w-full px-4 py-2 text-left text-[14px] text-[#f8fafc] hover:bg-[#334155]"
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        const next = normalizeCountryCode(option.code);
+                        setCountry(next);
+                        setCountryQuery("");
+                        setPicked(null);
+                        setCountryOpen(false);
+                        if (next) toast.dismiss(countryToastId);
+                      }}
+                      role="option"
+                      type="button"
+                    >
+                      {option.label}
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-2">
