@@ -111,6 +111,10 @@ export default function PrivacyPage() {
             you
           </li>
           <li>
+            <span className="font-medium text-primary">Google Analytics</span>{" "}
+            for site usage measurement
+          </li>
+          <li>
             <span className="font-medium text-primary">Vercel</span> to host
             the application
           </li>
@@ -127,8 +131,9 @@ export default function PrivacyPage() {
         <h2>Cookies</h2>
         <p>
           We use cookies that are required to keep an authenticated session.
-          The landing page does not use advertising or analytics cookies. If
-          that changes, we will update this policy.
+          We also use Google Analytics to measure how the site is used, such
+          as pages visited and general device information. Google may set
+          cookies for that measurement. We do not use advertising cookies.
         </p>
       </section>
 

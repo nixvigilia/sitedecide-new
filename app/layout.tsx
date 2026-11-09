@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Lexend } from "next/font/google";
 
+import { GoogleAnalytics } from "@/components/google-analytics";
 import { MaterialSymbols } from "@/components/material-symbols";
 import { AppToaster } from "@/components/ui/toaster";
 import "./globals.css";
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrains.variable} ${lexend.variable}`}>
       <body className="min-h-full bg-surface font-sans text-body-md text-ink antialiased selection:bg-brand/15 selection:text-ink">
+        <GoogleAnalytics />
         <MaterialSymbols />
         {children}
         <AppToaster />
