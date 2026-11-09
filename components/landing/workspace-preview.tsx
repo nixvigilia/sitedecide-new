@@ -11,7 +11,6 @@ export function WorkspacePreview() {
   return (
     <div
       className="relative mt-24 w-full max-w-5xl rounded-[2rem] bg-[#020617] p-2 text-left shadow-[0_30px_80px_rgba(0,0,0,0.65)] sm:p-4"
-      data-reveal="load"
     >
       <div className="flex items-center justify-between gap-3 border-b border-[#475569]/40 px-2 pb-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -90,7 +89,8 @@ export function WorkspacePreview() {
               className="object-cover object-center"
               fill
               priority
-              sizes="(min-width: 1024px) 560px, 100vw"
+              quality={60}
+              sizes="(max-width: 1023px) 92vw, 560px"
               src="/sitedecide-isochrone-homepage.png"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617]/80 via-transparent to-[#020617]/30" />

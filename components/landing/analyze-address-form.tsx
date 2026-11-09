@@ -1,15 +1,30 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { AddressSearchModal, placeLabel, type AddressSelection } from "@/components/landing/address-search-modal";
+import type { AddressSelection } from "@/components/landing/address-search-modal";
+
+const AddressSearchModal = dynamic(
+  () => import("@/components/landing/address-search-modal").then((mod) => mod.AddressSearchModal),
+  { ssr: false },
+);
+
+function placeLabel(place: AddressSelection) {
+  const address = place.fullAddress;
+  if (address && place.name && address !== place.name && !address.toLowerCase().includes(place.name.toLowerCase())) {
+    return `${place.name}, ${address}`;
+  }
+  return address ?? place.name;
+}
 import { findBusinessCategory, searchBusinessCategories, type BusinessCategoryId } from "@/lib/map/categories";
 import { listCountryOptions, normalizeCountryCode, type IsoCountryCode } from "@/lib/map/countries";
 import { cleanPreviewAddress } from "@/lib/preview-address";
 
 const layers = ["Competitors", "Travel time", "Population data"] as const;
+const countryToastId = "select-country-first";
 
 export function AnalyzeAddressForm() {
   const router = useRouter();
@@ -61,6 +76,7 @@ export function AnalyzeAddressForm() {
                 const next = normalizeCountryCode(event.target.value);
                 setCountry(next);
                 setPicked(null);
+                if (next) toast.dismiss(countryToastId);
               }}
               required
               value={country ?? ""}
@@ -87,7 +103,7 @@ export function AnalyzeAddressForm() {
             className="flex h-14 items-center gap-2 rounded-2xl border border-[#475569] bg-[#1e293b] px-4 text-left hover:border-[#3b66f5]"
             onClick={() => {
               if (!country) {
-                toast.error("Select country first");
+                toast.error("Select country first", { id: countryToastId });
                 document.getElementById("analyze-country")?.focus();
                 return;
               }
@@ -101,20 +117,22 @@ export function AnalyzeAddressForm() {
               {addressLabel || "Search or pin an address"}
             </span>
           </button>
-          <AddressSearchModal
-            country={country}
-            initialQuery={addressLabel}
-            onClose={() => {
-              setAddressOpen(false);
-              addressButtonRef.current?.focus();
-            }}
-            onConfirm={(place) => {
-              setPicked(place);
-              setAddressOpen(false);
-              addressButtonRef.current?.focus();
-            }}
-            open={addressOpen}
-          />
+          {addressOpen ? (
+            <AddressSearchModal
+              country={country}
+              initialQuery={addressLabel}
+              onClose={() => {
+                setAddressOpen(false);
+                addressButtonRef.current?.focus();
+              }}
+              onConfirm={(place) => {
+                setPicked(place);
+                setAddressOpen(false);
+                addressButtonRef.current?.focus();
+              }}
+              open
+            />
+          ) : null}
         </div>
 
         <div className="relative flex flex-col gap-2">
