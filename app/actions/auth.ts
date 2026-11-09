@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { firstIssue, loginSchema, newPasswordSchema, signupSchema, emailSchema } from "@/lib/auth/credentials";
 import { resolvePostAuthRedirect } from "@/lib/auth/post-login-redirect";
-import { upsertProfile } from "@/lib/data/user";
+import { findAuthUserByEmail, upsertProfile } from "@/lib/data/user";
 import { recordAudit, recordSecurity } from "@/lib/logging/record";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { getSessionUser } from "@/lib/auth";
@@ -14,8 +14,13 @@ import { verifyTurnstileToken } from "@/lib/security/turnstile";
 
 export type AuthFormState =
   | { status: "idle" }
-  | { status: "error"; message: string; code?: "email_not_confirmed"; email?: string }
-  | { status: "success"; message: string };
+  | {
+      status: "error";
+      message: string;
+      code?: "email_not_confirmed" | "account_exists";
+      email?: string;
+    }
+  | { status: "success"; message: string; code?: "confirm_email" };
 
 const RESET_SENT =
   "If an account exists for that email, we sent a link to reset the password.";
@@ -117,6 +122,17 @@ export async function signUpWithPassword(
 
   const fullName = String(formData.get("fullName") ?? "").trim() || null;
   const next = safeNextPath(formData.get("next"));
+
+  const existing = await findAuthUserByEmail(parsed.data.email).catch(() => null);
+  if (existing?.confirmed) {
+    return {
+      status: "error",
+      code: "account_exists",
+      email: parsed.data.email,
+      message: "An account with this email already exists. Sign in instead.",
+    };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
@@ -155,8 +171,22 @@ export async function signUpWithPassword(
     redirect(await resolvePostAuthRedirect(data.user.id, formData.get("next")));
   }
 
+  const alreadyRegistered =
+    data.user != null &&
+    Array.isArray(data.user.identities) &&
+    data.user.identities.length === 0;
+  if (alreadyRegistered) {
+    return {
+      status: "error",
+      code: "account_exists",
+      email: parsed.data.email,
+      message: "An account with this email already exists. Sign in instead.",
+    };
+  }
+
   return {
     status: "success",
+    code: "confirm_email",
     message: "Check your inbox to confirm your email, then sign in.",
   };
 }
