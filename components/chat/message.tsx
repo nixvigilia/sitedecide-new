@@ -38,7 +38,7 @@ function MessageView({
       .join("\n");
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-on-primary shadow-level-1">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-[1.25rem] rounded-tr-md bg-[#3b66f5] px-4 py-2.5 text-sm text-white">
           {text}
         </div>
       </div>
@@ -47,7 +47,7 @@ function MessageView({
 
   return (
     <div className="group flex gap-3">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary-fixed text-on-secondary-container">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-2xl bg-[#e8eeff] text-[#3b66f5]">
         <span
           className={`material-symbols-outlined text-[16px] ${showWorkingPlaceholder ? "animate-pulse" : ""}`}
         >

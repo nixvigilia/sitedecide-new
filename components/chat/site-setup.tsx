@@ -40,6 +40,8 @@ export type SiteSetupProps = {
   /** Numbered steps for the empty conversation. Compact fields for the map dialog. */
   variant?: "guided" | "compact";
   className?: string;
+  /** Address carried from the public sample page. */
+  initialQuery?: string;
 };
 
 export function SiteSetup({
@@ -58,10 +60,11 @@ export function SiteSetup({
   resultsPlacement = "above",
   variant = "compact",
   className,
+  initialQuery = "",
 }: SiteSetupProps) {
   const listId = useId();
   const countryOptions = useMemo(() => listCountryOptions(), []);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
@@ -143,7 +146,7 @@ export function SiteSetup({
   const listPlacement = guided ? "above" : resultsPlacement;
   const fieldClass = cn(
     "w-full rounded-lg border bg-white text-sm text-primary outline-none transition-colors focus:border-sky disabled:cursor-not-allowed disabled:bg-surface-container-low",
-    guided ? "h-11 border-primary/12 px-3 shadow-level-1" : "h-10 border-primary/10 px-3",
+    guided ? "h-12 rounded-2xl border-[#e2e8f0] px-3 shadow-none" : "h-10 border-primary/10 px-3",
   );
 
   const countryField = (
@@ -302,7 +305,7 @@ export function SiteSetup({
         </label>
         {countryField}
         <label className="mt-1 text-xs font-semibold text-slate" htmlFor={`${listId}-business`}>
-          What kind of business? (search all Mapbox categories)
+          What kind of business?
         </label>
         {businessField}
         <label className="mt-1 text-xs font-semibold text-slate" htmlFor={`${listId}-search`}>
@@ -327,7 +330,7 @@ export function SiteSetup({
   }
 
   const steps = [
-    { done: Boolean(country), icon: "public", label: "Country", hint: "Search is limited to this country", field: countryField, htmlFor: `${listId}-country` },
+    { done: Boolean(country), icon: "public", label: "Country", hint: "Where the business will operate", field: countryField, htmlFor: `${listId}-country` },
     {
       done: Boolean(businessCategory),
       icon: "storefront",
@@ -340,7 +343,7 @@ export function SiteSetup({
       done: Boolean(selectedPlace),
       icon: "location_on",
       label: "Location",
-      hint: country ? "Type a place, then pick a result" : "Set a country to search",
+      hint: country ? "Type a place, then pick a result" : "Choose a country first",
       field: locationField,
       htmlFor: `${listId}-search`,
     },
@@ -360,14 +363,14 @@ export function SiteSetup({
     <div className={cn("flex w-full flex-col gap-3", className)}>
       {steps.map((step, index) => (
         <div
-          className="rounded-xl border border-primary/8 bg-surface-container-low/60 p-3"
+          className="rounded-[1.5rem] bg-white p-4 shadow-[0_10px_35px_rgba(0,0,0,0.04)]"
           key={step.label}
         >
           <div className="mb-2 flex items-center gap-2.5">
             <span
               className={cn(
                 "flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
-                step.done ? "bg-sky text-white" : "bg-white text-slate shadow-level-1",
+                step.done ? "bg-[#3b66f5] text-white" : "bg-[#e8eeff] text-[#1d3bbd]",
               )}
             >
               {step.done ? (
@@ -388,7 +391,7 @@ export function SiteSetup({
         </div>
       ))}
       <button
-        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky text-sm font-semibold text-white shadow-level-1 transition-colors hover:bg-sky/90 disabled:cursor-not-allowed disabled:bg-slate/30 disabled:text-white/80"
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#3b66f5] text-[14px] leading-[22px] font-semibold text-white shadow-[0_10px_30px_rgba(59,102,245,0.28)] transition-colors hover:bg-[#254be3] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-white disabled:shadow-none"
         disabled={!canProceed}
         onClick={() => onProceed?.()}
         type="button"

@@ -1,28 +1,18 @@
-import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
+
+import { Wordmark } from "@/components/landing/wordmark";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 py-16 overflow-hidden bg-gradient-to-b from-surface-container-low via-white to-white">
-      <div className="absolute top-0 inset-x-0 h-96 bg-[radial-gradient(#c6e7ff_1px,transparent_1px)] [background-size:24px_24px] opacity-50 pointer-events-none" />
-      <div className="absolute -top-16 -right-16 w-80 h-80 rounded-full bg-secondary-fixed/70 blur-3xl pointer-events-none" />
+    <div className="relative flex min-h-screen flex-col items-center overflow-x-hidden bg-[#0f172a] px-4 py-10 font-[family-name:var(--font-lexend)] text-[#f8fafc] selection:bg-[#3b66f5] selection:text-white">
+      <div className="pointer-events-none absolute -top-40 left-1/2 h-[550px] w-[900px] -translate-x-1/2 rounded-full bg-gradient-to-tr from-[#3b66f5]/25 via-[#3b66f5]/10 to-transparent blur-[110px]" />
+      <div className="pointer-events-none absolute -bottom-24 -left-16 size-[420px] rounded-full bg-[#3b66f5]/10 blur-[120px]" />
 
-      <Link className="relative mb-8 flex items-center gap-3" href="/">
-        <Image
-          alt="SiteDecide Logo"
-          className="h-8 w-auto object-contain"
-          height={32}
-          src="/sitedecide-logo.png"
-          width={32}
-        />
-        <span className="font-headline-sm text-lg font-bold text-primary tracking-tight">
-          SiteDecide
-        </span>
-      </Link>
-
-      <div className="relative w-full max-w-md rounded-xl border border-primary/8 bg-white p-6 sm:p-8 shadow-level-2">
-        {children}
+      <div className="relative my-auto flex w-full max-w-md flex-col items-center">
+        <Wordmark className="mb-8" href="/" />
+        <div className="w-full rounded-[2rem] bg-white p-8 text-[#0f172a] shadow-[0_24px_80px_rgba(0,0,0,0.35)] sm:p-10">
+          {children}
+        </div>
       </div>
     </div>
   );

@@ -51,6 +51,7 @@ type ChatProps = {
   initialMapView?: MapView | null;
   initialBusinessCategory?: BusinessCategoryId | null;
   initialOperatingModel?: OperatingModel | null;
+  initialAddress?: string;
 };
 
 const transport = new DefaultChatTransport<SiteDecideUIMessage>({
@@ -74,6 +75,7 @@ export function Chat({
   initialMapView = null,
   initialBusinessCategory = null,
   initialOperatingModel = null,
+  initialAddress = "",
 }: ChatProps) {
   const [persistedChatId, setPersistedChatId] = useState(chatId);
   const [isMapOpen, setIsMapOpen] = useState(false);
@@ -141,8 +143,8 @@ export function Chat({
   function handleCountry(code: IsoCountryCode) {
     setSearchCountry(code);
     void setUserSearchCountry(code)
-      .then(() => toast.success("Search country updated."))
-      .catch(() => toast.error("Couldn't update the search country."));
+      .then(() => toast.success("Country updated."))
+      .catch(() => toast.error("Couldn't update the country."));
   }
 
   function persistMapSession(
@@ -233,8 +235,8 @@ export function Chat({
   }, []);
 
   return (
-    <div className="flex h-full min-h-0">
-      <section className="flex min-w-0 flex-1 flex-col bg-white">
+    <div className="flex h-full min-h-0 gap-2.5">
+      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)]">
         {messages.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <EmptyState
@@ -257,6 +259,7 @@ export function Chat({
                     onProceed={handleProceedSetup}
                     proximity={mapView.center}
                     resultsPlacement="below"
+                    initialQuery={initialAddress}
                     selectedPlace={draftPlace}
                     variant="guided"
                   />
@@ -288,7 +291,7 @@ export function Chat({
               {chatStarted ? (
                 <div className="mb-2 flex justify-end">
                   <button
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate/20 bg-white px-3 text-xs font-semibold text-primary shadow-level-1 hover:border-sky/40 hover:bg-surface-container-low disabled:pointer-events-none disabled:opacity-60"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0f172a] px-4 text-[12px] leading-[18px] font-semibold text-white hover:bg-black disabled:pointer-events-none disabled:opacity-60"
                     disabled={!chatReady || isBusy}
                     onClick={() =>
                       handleSend(
@@ -311,10 +314,10 @@ export function Chat({
                 onStop={stop}
                 placeholder={chatReady ? `Ask about ${siteLabel}` : "Set a site to start chatting"}
               />
-              <div className="mt-2 flex items-center justify-between text-[11px] text-outline">
+              <div className="mt-2 flex items-center justify-between px-2 text-[11px] leading-[14px] text-[#64748b]">
                 <span>AI can make mistakes. Verify important details on the ground.</span>
                 <button
-                  className="flex items-center gap-1 font-semibold text-primary lg:hidden"
+                  className="flex items-center gap-1 font-semibold text-[#0f172a] lg:hidden"
                   onClick={() => setIsMapOpen((open) => !open)}
                   type="button"
                 >

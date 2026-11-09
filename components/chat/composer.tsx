@@ -36,13 +36,13 @@ export function Composer({ isBusy, enabled, placeholder, onSend, onStop }: Compo
   return (
     <div className="flex flex-col gap-2">
       {isBusy ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-sky/30 bg-sky/8 px-3 py-2 text-xs text-primary">
+        <div className="flex items-center justify-between gap-3 rounded-full bg-[#e8eeff] px-4 py-2 text-[13px] leading-[18px] text-[#1d3bbd]">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="size-2 shrink-0 animate-pulse rounded-full bg-sky" />
+            <span className="size-2 shrink-0 animate-pulse rounded-full bg-[#3b66f5]" />
             <span className="truncate font-semibold">Working on your answer. You can keep this open.</span>
           </span>
           <button
-            className="shrink-0 rounded-md px-2 py-1 font-semibold text-outline hover:bg-white hover:text-primary"
+            className="shrink-0 rounded-full px-3 py-1 font-semibold text-[#1d3bbd] hover:bg-white"
             onClick={onStop}
             type="button"
           >
@@ -51,7 +51,7 @@ export function Composer({ isBusy, enabled, placeholder, onSend, onStop }: Compo
         </div>
       ) : null}
       <form
-        className="flex items-end gap-2 rounded-xl border border-primary/10 bg-white p-2 pl-4 shadow-level-2 focus-within:border-sky/50"
+        className="flex items-end gap-2 rounded-[1.75rem] border border-[#e2e8f0] bg-white p-2 pl-5 shadow-[0_10px_30px_rgba(15,23,42,0.08)] focus-within:border-[#3b66f5]"
         onSubmit={submit}
       >
         <label className="sr-only" htmlFor="chat-input">
@@ -70,6 +70,7 @@ export function Composer({ isBusy, enabled, placeholder, onSend, onStop }: Compo
         />
         <Button
           aria-label="Send message"
+          className="rounded-full bg-[#3b66f5] text-white hover:bg-[#254be3]"
           disabled={isBusy || !enabled || !value.trim()}
           size="icon"
           type="submit"

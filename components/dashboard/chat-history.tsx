@@ -11,7 +11,13 @@ import { onChatsChanged } from "@/components/dashboard/chat-events";
 import type { ChatSummary } from "@/lib/data/chat";
 import { cn } from "@/lib/utils";
 
-export function ChatHistory({ initialChats }: { initialChats: ChatSummary[] }) {
+export function ChatHistory({
+  initialChats,
+  tone = "light",
+}: {
+  initialChats: ChatSummary[];
+  tone?: "light" | "dark";
+}) {
   const [chats, setChats] = useState(initialChats);
   const [, startTransition] = useTransition();
   const pathname = usePathname();
@@ -41,9 +47,11 @@ export function ChatHistory({ initialChats }: { initialChats: ChatSummary[] }) {
     });
   }
 
+  const dark = tone === "dark";
+
   if (chats.length === 0) {
     return (
-      <p className="px-3 py-2 text-xs text-outline">
+      <p className={cn("px-3 py-2 text-xs", dark ? "text-[#94a3b8]" : "text-outline")}>
         Your conversations will appear here.
       </p>
     );
@@ -57,8 +65,14 @@ export function ChatHistory({ initialChats }: { initialChats: ChatSummary[] }) {
           <li className="group relative" key={chat.id}>
             <Link
               className={cn(
-                "block truncate rounded-lg py-2 pl-3 pr-9 text-sm text-slate hover:bg-surface-container-low hover:text-primary",
-                isActive && "bg-surface-container-low font-semibold text-primary",
+                "block truncate rounded-full py-2 pl-3 pr-9 text-xs",
+                dark
+                  ? "text-[#cbd5e1] hover:bg-[#1e293b] hover:text-[#f8fafc]"
+                  : "text-slate hover:bg-canvas/60 hover:text-ink",
+                isActive &&
+                  (dark
+                    ? "bg-[#1e293b] font-semibold text-[#f8fafc]"
+                    : "border border-ink/10 bg-canvas font-medium text-ink"),
               )}
               href={`/dashboard/chat/${chat.id}`}
             >
@@ -66,7 +80,12 @@ export function ChatHistory({ initialChats }: { initialChats: ChatSummary[] }) {
             </Link>
             <button
               aria-label={`Delete ${chat.title}`}
-              className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-outline opacity-0 hover:bg-white hover:text-error focus:opacity-100 group-hover:opacity-100"
+              className={cn(
+                "absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full opacity-0 focus:opacity-100 group-hover:opacity-100",
+                dark
+                  ? "text-[#94a3b8] hover:bg-[#334155] hover:text-[#f8fafc]"
+                  : "text-outline hover:bg-white hover:text-error",
+              )}
               onClick={() => remove(chat.id)}
               type="button"
             >

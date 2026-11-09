@@ -61,8 +61,8 @@ export type SuitabilityResult = {
 
 const STATUS_LABEL: Record<SuitabilityStatus, string> = {
   promising_indicators: "Evidence supports a closer look",
-  mixed_indicators: "Potential, but needs validation",
-  significant_concerns: "Serious risks to check first",
+  mixed_indicators: "Potential, but demand is not established",
+  significant_concerns: "Serious risks in the available evidence",
   insufficient_evidence: "Not enough evidence yet",
 };
 
@@ -142,7 +142,7 @@ function accessItems(assessment: SiteAssessment, walkMatters: boolean) {
         "access-walk-tight",
         "concern",
         `A ${walk.minutes}-minute walk covers little of the surrounding area.`,
-        "Many customers may find the site hard to reach on foot. Check the streets in person.",
+        "Many customers may find the site hard to reach on foot. A small walking area limits who can arrive without a vehicle. Street conditions themselves are not in this assessment.",
         true,
         ["accessibility"],
       ),
@@ -255,22 +255,22 @@ function localRecommendations(template: AnalysisTemplate): SuitabilityRecommenda
   return [
     {
       id: "rec-visit",
-      text: `Visit the location during the hours customers would use a ${named}.`,
+      text: `Observed customer traffic for a ${named} has not been established. Listings and travel areas do not show who actually comes at the hours this business would operate.`,
       target: "area",
     },
     {
       id: "rec-competitors",
-      text: `Check nearby ${template.plural}, their prices, and how busy they look.`,
+      text: `Directory listings do not show whether nearby ${template.plural} are open, how they are priced, or how busy they are.`,
       target: "area",
     },
     {
       id: "rec-costs",
-      text: "Investigate rent and the operating costs you would actually pay.",
+      text: "Rent and operating costs for this address are not in the available information, so the assessment cannot say whether the location is affordable.",
       target: "opportunity",
     },
     {
       id: "rec-customers",
-      text: "Ask people who live, work, or pass through whether they would come here.",
+      text: "Willingness to visit has not been established. Population and nearby activity describe the area, not confirmed customers.",
       target: "customers",
     },
   ];
@@ -445,22 +445,22 @@ function hotelEvidence(input: Evidence, template: AnalysisTemplate): Draft {
     recommendations: [
       {
         id: "rec-visitors",
-        text: "Validate hotel demand with city or provincial visitor statistics, not with the residential population.",
+        text: "Residential population does not establish hotel demand. Visitor statistics for the city or province are not in this assessment.",
         target: "opportunity",
       },
       {
         id: "rec-positioning",
-        text: "Compare room rates and positioning of nearby hotels, and check whether hostels, motels, or resorts serve a different guest.",
+        text: "Room rates and positioning are not in the listings. Hostels, motels, and resorts may serve a different guest, so a count of lodging is not a count of direct competitors.",
         target: "area",
       },
       {
         id: "rec-access",
-        text: "Verify the roads, transit, and parking a guest would actually use.",
+        text: "Route calculations do not establish the roads, transit, or parking a guest would actually use.",
         target: "area",
       },
       {
         id: "rec-flood",
-        text: "Check flood exposure on the local hazard map and ask the city about development plans.",
+        text: "Flood exposure at this address and nearby development plans have not been established beyond the wider-area screening.",
         target: "risks",
       },
     ],

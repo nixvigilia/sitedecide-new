@@ -11,6 +11,8 @@ export const config = {
     "/dashboard/:path*",
     "/login",
     "/signup",
+    "/forgot-password",
+    "/reset-password",
     "/auth/:path*",
     "/api/chat/:path*",
     "/admin/:path*",

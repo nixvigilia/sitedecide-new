@@ -5,6 +5,7 @@ export const AUDIT_ACTIONS = [
   "auth.sign_in",
   "auth.sign_up",
   "auth.sign_out",
+  "auth.password_reset",
   "auth.oauth.google",
   "chat.created",
   "chat.deleted",

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { AnalysisCard } from "@/components/dashboard/analysis-card";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/lib/auth";
 import { findAnalysesByUserId } from "@/lib/data/analysis";
@@ -13,23 +12,29 @@ export default function DashboardPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6">
-        <div className="flex flex-col gap-4 rounded-xl border border-primary/8 bg-gradient-to-br from-surface-container-low via-white to-white p-6 shadow-level-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-1">
-            <Suspense fallback={<Skeleton className="h-7 w-48" />}>
-              <Greeting />
-            </Suspense>
-            <p className="text-sm text-slate">
-              Ask the assistant about a neighborhood, scan competitors, and save
-              what you learn.
-            </p>
-          </div>
-          <Button asChild>
-            <Link href="/dashboard/chat">
-              <span className="material-symbols-outlined text-[18px]">add</span>
+        <section className="relative overflow-hidden rounded-[2rem] bg-[#0f172a] p-8 text-[#f8fafc] shadow-2xl sm:p-10">
+          <div className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-[#3b66f5]/25 blur-[80px]" />
+          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex max-w-xl flex-col gap-3">
+              <p className="text-[11px] leading-[14px] font-bold tracking-[0.14em] text-[#3b66f5] uppercase">
+                Location brief
+              </p>
+              <Suspense fallback={<Skeleton className="h-10 w-64 bg-[#1e293b]" />}>
+                <Greeting />
+              </Suspense>
+              <p className="text-[15px] leading-[24px] text-[#cbd5e1]">
+                Lock an address, see who is nearby, and read a brief before you commit.
+              </p>
+            </div>
+            <Link
+              className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#3b66f5] px-6 py-3 text-[14px] leading-[22px] font-semibold text-white shadow-[0_10px_30px_rgba(59,102,245,0.35)] transition-colors hover:bg-[#254be3]"
+              href="/dashboard/chat"
+            >
               Start an analysis
+              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
             </Link>
-          </Button>
-        </div>
+          </div>
+        </section>
 
         <SupportSiteDecide />
 
@@ -55,7 +60,7 @@ async function Greeting() {
   const user = await requireUser();
   const firstName = user.name?.split(" ")[0];
   return (
-    <h1 className="text-xl font-bold tracking-tight text-primary">
+    <h1 className="text-[28px] leading-9 font-bold tracking-tight text-white sm:text-[36px] sm:leading-[44px]">
       {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
     </h1>
   );
@@ -88,15 +93,15 @@ async function RecentChats() {
     return <EmptyCard icon="forum" text="No conversations yet." />;
   }
   return (
-    <ul className="divide-y divide-primary/6 overflow-hidden rounded-xl border border-primary/8 bg-white shadow-level-1">
+    <ul className="overflow-hidden rounded-[2rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)]">
       {chats.map((chat) => (
-        <li key={chat.id}>
+        <li className="border-b border-[#e2e8f0] last:border-b-0" key={chat.id}>
           <Link
-            className="flex items-center justify-between gap-4 px-4 py-3 text-sm hover:bg-surface-container-low"
+            className="flex items-center justify-between gap-4 px-5 py-4 text-[14px] leading-[22px] hover:bg-[#f8fafc]"
             href={`/dashboard/chat/${chat.id}`}
           >
-            <span className="truncate font-medium text-primary">{chat.title}</span>
-            <span className="shrink-0 text-xs text-outline">{formatDate(chat.updatedAt)}</span>
+            <span className="truncate font-semibold text-[#0f172a]">{chat.title}</span>
+            <span className="shrink-0 text-[12px] leading-[18px] text-[#64748b]">{formatDate(chat.updatedAt)}</span>
           </Link>
         </li>
       ))}
@@ -115,9 +120,10 @@ function SectionHeader({
 }) {
   return (
     <div className="flex items-center justify-between">
-      <h2 className="text-sm font-bold uppercase tracking-widest text-outline">{title}</h2>
-      <Link className="text-xs font-semibold text-primary hover:text-sky" href={href}>
+      <h2 className="text-[11px] leading-[14px] font-bold tracking-[0.14em] text-[#64748b] uppercase">{title}</h2>
+      <Link className="inline-flex items-center gap-1 text-[13px] leading-[18px] font-semibold text-[#3b66f5] hover:underline" href={href}>
         {linkLabel}
+        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
       </Link>
     </div>
   );
@@ -125,8 +131,10 @@ function SectionHeader({
 
 function EmptyCard({ icon, text }: { icon: string; text: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-dashed border-primary/15 bg-white p-5 text-sm text-slate">
-      <span className="material-symbols-outlined text-[20px] text-sky">{icon}</span>
+    <div className="flex items-center gap-3 rounded-[2rem] bg-white p-6 text-[14px] leading-[22px] text-[#475569] shadow-[0_10px_35px_rgba(0,0,0,0.04)]">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#e8eeff] text-[#3b66f5]">
+        <span className="material-symbols-outlined text-[22px]">{icon}</span>
+      </span>
       {text}
     </div>
   );
@@ -136,25 +144,22 @@ const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/nixvigilia";
 
 function SupportSiteDecide() {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-primary/8 bg-white p-6 shadow-level-1 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-base font-bold tracking-tight text-primary">
-          Support SiteDecide ☕
-        </h2>
-        <p className="max-w-xl text-sm text-slate">
-          Help us make location intelligence more accessible. If SiteDecide has
-          helped you explore business locations, understand neighborhoods, or
-          make a better decision, consider supporting its development.
-        </p>
-        <p className="text-xs text-outline">
-          Every contribution helps us improve SiteDecide. Completely optional.
+    <section className="flex flex-col gap-5 rounded-[2rem] bg-white p-8 shadow-[0_10px_35px_rgba(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex max-w-xl flex-col gap-2">
+        <p className="text-[11px] leading-[14px] font-bold tracking-[0.14em] text-[#64748b] uppercase">Optional</p>
+        <h2 className="text-[20px] leading-7 font-bold tracking-tight text-[#0f172a]">Support SiteDecide</h2>
+        <p className="text-[14px] leading-[22px] text-[#475569]">
+          If a brief helped you compare a site, you can support the work that keeps the maps and research running.
         </p>
       </div>
-      <Button asChild className="shrink-0" variant="outline">
-        <a href={BUY_ME_A_COFFEE_URL} rel="noopener noreferrer" target="_blank">
-          Buy us a coffee
-        </a>
-      </Button>
+      <a
+        className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#0f172a] px-6 py-3 text-[13px] leading-[18px] font-semibold text-white hover:bg-black"
+        href={BUY_ME_A_COFFEE_URL}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        Buy us a coffee
+      </a>
     </section>
   );
 }
