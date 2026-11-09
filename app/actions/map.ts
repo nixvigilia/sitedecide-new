@@ -64,51 +64,70 @@ export type SearchPlacesResult =
  * Public address suggestions for the home page. Unlike `searchPlaces`, this
  * needs no account because it only forwards the typed text to Mapbox.
  */
+function publicSearchFailure() {
+  return "Search failed. Try again in a moment.";
+}
+
 export async function suggestAddresses(
   query: string,
   country?: string,
   turnstileToken?: string,
 ): Promise<SearchPlacesResult> {
-  const parsed = searchPlacesSchema.safeParse({ query, country });
-  if (!parsed.success) {
-    return { ok: false, message: "Enter at least two characters to search." };
-  }
-  if (parsed.data.query.length < 3) {
-    return { ok: false, message: "Enter at least three characters to search." };
-  }
-  const countryCode = parsed.data.country ? normalizeCountryCode(parsed.data.country) : null;
-  if (parsed.data.country && !countryCode) {
-    return { ok: false, message: "Choose a country to search." };
-  }
-
-  if (!(await authorizePublicAddressSearch(turnstileToken))) {
-    return { ok: false, reason: "challenge", message: "Confirm you are not a robot, then search again." };
-  }
-
-  const cacheKey = `${countryCode ?? "*"}:${parsed.data.query.toLowerCase()}`;
-  const cached = await readSuggestCache(cacheKey);
-  if (cached) return { ok: true, places: cached.places, source: cached.source };
-
-  const { ipAddress } = await readRequestContext();
-  if (!(await allowPublicMapSearch(ipAddress, "suggest"))) {
-    return { ok: false, reason: "rate_limited", message: "Too many searches. Try again in a moment." };
-  }
-
   try {
-    const country = countryCode ?? undefined;
+    const parsed = searchPlacesSchema.safeParse({ query, country });
+    if (!parsed.success) {
+      return { ok: false, message: "Enter at least two characters to search." };
+    }
+    if (parsed.data.query.length < 3) {
+      return { ok: false, message: "Enter at least three characters to search." };
+    }
+    const countryCode = parsed.data.country ? normalizeCountryCode(parsed.data.country) : null;
+    if (parsed.data.country && !countryCode) {
+      return { ok: false, message: "Choose a country to search." };
+    }
+
+    if (!(await authorizePublicAddressSearch(turnstileToken))) {
+      return { ok: false, reason: "challenge", message: "Confirm you are not a robot, then search again." };
+    }
+
+    const cacheKey = `${countryCode ?? "*"}:${parsed.data.query.toLowerCase()}`;
+    let cached: Awaited<ReturnType<typeof readSuggestCache>> = null;
+    try {
+      cached = await readSuggestCache(cacheKey);
+    } catch {
+      cached = null;
+    }
+    if (cached) return { ok: true, places: cached.places, source: cached.source };
+
+    const { ipAddress } = await readRequestContext();
+    let allowed = true;
+    try {
+      allowed = await allowPublicMapSearch(ipAddress, "suggest");
+    } catch {
+      allowed = true;
+    }
+    if (!allowed) {
+      return { ok: false, reason: "rate_limited", message: "Too many searches. Try again in a moment." };
+    }
+
+    const narrowed = countryCode ?? undefined;
     let places: GeocodeResult[] = [];
     let source: "search" | "address" = "search";
     try {
-      places = await geocodePlace(parsed.data.query, { limit: 5, country });
+      places = await geocodePlace(parsed.data.query, { limit: 5, country: narrowed });
     } catch {
       places = [];
     }
     if (places.length === 0) {
       source = "address";
-      places = await geocodeAddress(parsed.data.query, { limit: 5, country });
+      places = await geocodeAddress(parsed.data.query, { limit: 5, country: narrowed });
     }
     const merged = uniquePlaces(places).slice(0, 8);
-    await writeSuggestCache(cacheKey, merged, source);
+    try {
+      await writeSuggestCache(cacheKey, merged, source);
+    } catch {
+      // A cache write must not hide results that Mapbox already returned.
+    }
     return { ok: true, places: merged, source };
   } catch (error) {
     await recordApp({
@@ -117,7 +136,7 @@ export async function suggestAddresses(
       error,
       metadata: { operation: "suggest" },
     });
-    return { ok: false, message: "Search failed. Try again in a moment." };
+    return { ok: false, message: publicSearchFailure() };
   }
 }
 
