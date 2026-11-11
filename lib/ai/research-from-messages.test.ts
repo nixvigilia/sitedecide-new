@@ -8,9 +8,9 @@ import {
 } from "@/lib/ai/research-from-messages";
 
 describe("demographicsSourceForCountry", () => {
-  it("uses the Census Bureau only for the United States", () => {
+  it("routes each country to the right demographics backend", () => {
     expect(demographicsSourceForCountry("US")).toBe("us-census");
-    expect(demographicsSourceForCountry("PH")).toBe("web");
+    expect(demographicsSourceForCountry("PH")).toBe("ph-bundled");
     expect(demographicsSourceForCountry("GB")).toBe("web");
     expect(demographicsSourceForCountry(null)).toBe("web");
   });

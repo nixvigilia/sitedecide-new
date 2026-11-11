@@ -37,7 +37,11 @@ import { findBusinessCategory } from "@/lib/map/categories";
 import { reverseGeocodeAdmin, type AdminArea } from "@/lib/mapbox/search";
 import { recordApp } from "@/lib/logging/record";
 import { isGovernmentHost } from "@/lib/site-context/developments";
-import { fetchReadableSource, isUnreadableSourceError } from "@/lib/site-context/source-document";
+import {
+  fetchReadableSource,
+  isFetchBlockedError,
+  isUnreadableSourceError,
+} from "@/lib/site-context/source-document";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
 import { mergePhBarangayDemographics } from "@/lib/site-context/ph-census";
 import { fetchUsCensusDemographics, hasUsCensusKey } from "@/lib/site-context/us-census";
@@ -234,8 +238,14 @@ function researchPrompt(
 /** Bounded research call, then a page check for every figure before anything is returned. */
 export async function researchDemographics(input: DemographicsResearchInput): Promise<DemographicsResearch> {
   const center = { latitude: input.site.latitude, longitude: input.site.longitude };
-  const warn = (operation: string, error: unknown) =>
-    recordApp({ level: "warn", service: "research.demographics", error, actorId: input.actorId, metadata: { operation } });
+  const warn = (operation: string, error: unknown, extra?: Record<string, unknown>) =>
+    recordApp({
+      level: "warn",
+      service: "research.demographics",
+      error,
+      actorId: input.actorId,
+      metadata: { operation, ...extra },
+    });
 
   let admin: AdminArea | null = null;
   try {
@@ -259,6 +269,23 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       return await finalizeDemographicsResearch(result, input, admin);
     } catch (error) {
       await warn("us-census", error);
+      return await finalizeDemographicsResearch(emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]), input, admin);
+    }
+  }
+
+  if (demographicsSourceForCountry(admin?.countryCode) === "ph-bundled") {
+    const result = emptyResult(input, admin, []);
+    appendPreferredGaps(result, input);
+    try {
+      const finalized = await finalizeDemographicsResearch(result, input, admin);
+      if (finalized.findings.length === 0) {
+        const note =
+          "Philippine census figures could not be matched to this pin in the database. Ensure PSGC geography and barangay coordinates are seeded.";
+        if (!finalized.gaps.some((gap) => gap.includes("could not be matched"))) finalized.gaps.push(note);
+      }
+      return finalized;
+    } catch (error) {
+      await warn("ph-bundled", error);
       return await finalizeDemographicsResearch(emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]), input, admin);
     }
   }
@@ -351,19 +378,34 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
   return await finalizeDemographicsResearch(verified, input, admin);
 }
 
+function publisherHost(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 async function openDemographicPages(
   urls: string[],
-  warn: (operation: string, error: unknown) => Promise<void>,
+  warn: (operation: string, error: unknown, metadata?: Record<string, unknown>) => Promise<void>,
 ) {
   const opened: SourcePage[] = [];
   const unreadable: { url: string; message: string }[] = [];
+  const blockedHosts = new Set<string>();
   for (const url of urls) {
     if (opened.length >= OPEN_PAGES) break;
+    const host = publisherHost(url);
+    if (host && blockedHosts.has(host)) continue;
     try {
       opened.push(await fetchReadableSource(url));
     } catch (error) {
-      await warn("open-page", error);
-      if (isUnreadableSourceError(error)) unreadable.push({ url, message: error.message });
+      await warn("open-page", error, { url });
+      const message = error instanceof Error ? error.message : String(error);
+      if (host && isFetchBlockedError(error)) blockedHosts.add(host);
+      if (isUnreadableSourceError(error) || isFetchBlockedError(error)) {
+        unreadable.push({ url, message });
+      }
     }
   }
   return { opened, unreadable };

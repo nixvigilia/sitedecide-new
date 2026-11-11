@@ -23,6 +23,18 @@ export function isUnreadableSourceError(error: unknown): error is UnreadableSour
   return error instanceof UnreadableSourceError || (error instanceof Error && error.name === "UnreadableSourceError");
 }
 
+function httpStatusFromMessage(message: string) {
+  const match = message.match(/status (\d{3})\b/);
+  return match ? Number(match[1]) : null;
+}
+
+/** True when the origin blocked or rate-limited a server-side fetch (common on national statistics sites). */
+export function isFetchBlockedError(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const status = httpStatusFromMessage(error.message);
+  return status === 401 || status === 403 || status === 429;
+}
+
 export type ResearchDocumentKind = "html" | "pdf" | "csv" | "spreadsheet" | "unknown";
 
 function pathnameOf(url: string) {

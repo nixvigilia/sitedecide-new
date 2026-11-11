@@ -7,9 +7,13 @@ import type { Coordinates } from "@/lib/map/schema";
 const DEMOGRAPHICS_ASK =
   /\b(demograph\w*|populations?|households?|census|median age|incomes?|poverty|unemployment|employment|daytime population|who lives|age distribution|household size)\b/i;
 
-/** The Census Bureau API is only for a pin in the United States. Every other country is web search. */
-export function demographicsSourceForCountry(countryCode: string | null | undefined) {
-  return countryCode === "US" ? "us-census" : "web";
+export type DemographicsSource = "us-census" | "ph-bundled" | "web";
+
+/** United States: Census API. Philippines: PSA / PSGC / labor tables in Postgres. Other countries: published web pages. */
+export function demographicsSourceForCountry(countryCode: string | null | undefined): DemographicsSource {
+  if (countryCode === "US") return "us-census";
+  if (countryCode === "PH") return "ph-bundled";
+  return "web";
 }
 
 /** True when this message is asking for people and demographics, so the lookup must run for the locked pin. */

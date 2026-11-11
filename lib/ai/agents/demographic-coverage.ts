@@ -154,8 +154,9 @@ export function placeSearchTerms(admin: AdminArea | null, siteLabel?: string) {
 }
 
 /**
- * At most three searches. No site: restriction: statistics-office hosts are used to rank
- * pages that already opened, because many of those sites block fetches.
+ * At most three searches. No site: restriction — many national statistics sites block server
+ * fetches (403), so `selectDemographicPages` opens secondary compilers and international
+ * series before national offices. `COUNTRY_PUBLISHERS` still labels tier/confidence after open.
  * One census query, one official-statistics query, and one business supplement when
  * income, jobs, poverty, or daytime population leads.
  */
@@ -193,12 +194,13 @@ function formatBonus(url: string) {
   return 2;
 }
 
-const TIER_SCORE: Record<DemographicSourceTier, number> = {
-  national_statistics: 50,
-  local_government: 40,
-  international: 30,
-  secondary: 20,
-  other: 10,
+/** Open order only — national offices are tried last because they often 403 from datacenter IPs. */
+const OPEN_TIER_SCORE: Record<DemographicSourceTier, number> = {
+  secondary: 50,
+  international: 45,
+  other: 35,
+  local_government: 25,
+  national_statistics: 15,
 };
 
 export function demographicSourceTier(
@@ -263,7 +265,7 @@ export function selectDemographicPages<T extends { url: string }>(
   return picked;
 }
 
-/** Higher scores are opened first. A government host without statistical content stays below secondary compilers. */
+/** Higher scores are opened first. National statistics offices score lowest (403-prone). */
 export function scoreDemographicCandidate(
   input: { url: string; title?: string | null; snippet?: string | null },
   countryCode?: string | null,
@@ -273,7 +275,7 @@ export function scoreDemographicCandidate(
   } catch {
     return 0;
   }
-  return TIER_SCORE[demographicSourceTier(input, countryCode)] + formatBonus(input.url);
+  return OPEN_TIER_SCORE[demographicSourceTier(input, countryCode)] + formatBonus(input.url);
 }
 
 /** Top search hits in the order they were returned. An open query comes before a site-limited one. */

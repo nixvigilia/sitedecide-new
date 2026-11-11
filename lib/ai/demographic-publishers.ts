@@ -1,10 +1,9 @@
 /**
- * National statistics offices and census agencies, plus compilers that regularly
- * republish the same figures. Countries absent from this list still use the
- * general official-statistics search. The list only changes search order.
+ * National statistics hostnames for evidence tier and confidence after a page is opened.
+ * Does not restrict search. Philippines demographics use Postgres, not this list.
+ * Page open order prefers secondary/international hosts because many .gov sites return 403.
  */
 const COUNTRY_PUBLISHERS: Record<string, { national: string[]; secondary?: string[] }> = {
-  PH: { national: ["psa.gov.ph"] },
   US: { national: ["census.gov"] },
   GB: { national: ["ons.gov.uk"] },
   AU: { national: ["abs.gov.au"] },
@@ -45,7 +44,7 @@ const COUNTRY_PUBLISHERS: Record<string, { national: string[]; secondary?: strin
   IL: { national: ["cbs.gov.il"] },
 };
 
-const GLOBAL_SECONDARY_HOSTS = ["citypopulation.de"];
+const GLOBAL_SECONDARY_HOSTS = ["citypopulation.de", "philatlas.com"];
 
 const INTERNATIONAL_HOSTS = [
   "data.un.org",

@@ -17,7 +17,7 @@ import { hasDeepSeekSearch, searchWeb } from "@/lib/ai/web-search";
 import { findBusinessCategory } from "@/lib/map/categories";
 import { reverseGeocodeAdmin, type AdminArea } from "@/lib/mapbox/search";
 import { recordApp } from "@/lib/logging/record";
-import { fetchReadableSource } from "@/lib/site-context/source-document";
+import { fetchReadableSource, isFetchBlockedError } from "@/lib/site-context/source-document";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
 
 const MAX_SEARCHES = 3;
@@ -120,8 +120,14 @@ function empty(input: MarketResearchInput, admin: AdminArea | null, outcome: "co
 }
 
 export async function researchMarketOpportunity(input: MarketResearchInput): Promise<MarketOpportunityResearch> {
-  const warn = (operation: string, error: unknown) =>
-    recordApp({ level: "warn", service: "market-research", error, actorId: input.actorId, metadata: { operation } });
+  const warn = (operation: string, error: unknown, extra?: Record<string, unknown>) =>
+    recordApp({
+      level: "warn",
+      service: "market-research",
+      error,
+      actorId: input.actorId,
+      metadata: { operation, ...extra },
+    });
   let admin: AdminArea | null = null;
   try {
     admin = await reverseGeocodeAdmin({ latitude: input.site.latitude, longitude: input.site.longitude });
@@ -154,12 +160,21 @@ export async function researchMarketOpportunity(input: MarketResearchInput): Pro
   }
   const urls = selectDemographicPages(seeded, admin?.countryCode, PAGE_ATTEMPTS).map((item) => item.url);
   const opened: SourcePage[] = [];
+  const blockedHosts = new Set<string>();
   for (const url of urls) {
     if (opened.length >= OPEN_PAGES) break;
+    let host = "";
+    try {
+      host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+    } catch {
+      continue;
+    }
+    if (blockedHosts.has(host)) continue;
     try {
       opened.push(await fetchReadableSource(url));
     } catch (error) {
-      await warn("open-page", error);
+      await warn("open-page", error, { url });
+      if (isFetchBlockedError(error)) blockedHosts.add(host);
     }
   }
   if (opened.length === 0) {
