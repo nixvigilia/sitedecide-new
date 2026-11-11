@@ -1,5 +1,9 @@
+import "@/lib/data/mock-ph-barangay-prisma";
+
 import { generateText } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { resetPhBarangayCacheForTests } from "@/lib/data/barangay";
 
 import { demographicsLookupFailed } from "@/lib/ai/schemas/research-finding";
 import type { SourcePage } from "@/lib/site-context/source-page";
@@ -68,6 +72,7 @@ function candidate(overrides: Record<string, unknown>) {
 }
 
 beforeEach(() => {
+  resetPhBarangayCacheForTests();
   vi.clearAllMocks();
   vi.mocked(hasUsCensusKey).mockReturnValue(true);
   vi.mocked(reverseGeocodeAdmin).mockResolvedValue({

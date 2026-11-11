@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import "@/lib/data/mock-ph-barangay-prisma";
 
-import { preloadPhBarangays } from "@/lib/data/barangay";
-import { resolvePhBarangay } from "@/lib/data/barangay";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { preloadPhBarangays, resetPhBarangayCacheForTests, resolvePhBarangay } from "@/lib/data/barangay";
 import { fetchPhBarangayDemographics } from "@/lib/site-context/ph-census";
 
 describe("Philippine barangay demographics", () => {
-  beforeAll(() => {
-    process.env.PH_BARANGAY_SOURCE = "json";
+  beforeEach(() => {
+    resetPhBarangayCacheForTests();
   });
 
   it("resolves Anabu I-A in Imus by name", async () => {
