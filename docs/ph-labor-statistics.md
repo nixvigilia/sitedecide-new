@@ -10,7 +10,7 @@ Stored PSA tables the location adviser can cite for a Philippine pin. They are n
 | Occupational Wages Survey, regional pay | August 2024 | Average monthly basic pay, allowance, and wage rate of time-rated full-time workers | Region. Negros Island Region is not in this survey. |
 | Occupational Wages Survey, industry pay | August 2024 | The same pay measures for a major industry | Philippines. Attached only when the business category maps to an industry (for example a café to accommodation and food service). |
 
-Source files live in `data/ph/psa/`. Publisher and landing page: Philippine Statistics Authority, [OpenSTAT](https://openstat.psa.gov.ph/).
+Seeding reads CSV/JSON under `data/ph/psa/` (or R2); at runtime the adviser loads **`ph_*` tables via Prisma only**. Publisher and landing page: Philippine Statistics Authority, [OpenSTAT](https://openstat.psa.gov.ph/).
 
 ## What these figures are not
 
@@ -23,7 +23,7 @@ Maguindanao is skipped: the 2023 FIES table still uses one province, while the Q
 
 ## How the adviser gets them
 
-`researchDemographics` merges these rows from the database for a Philippine pin, together with barangay population and LGU class. The model does not query Postgres. Web search is only for indicators the tables do not cover (age, poverty, unemployment, and similar). Those searches are not limited to `site:psa.gov.ph`.
+`researchDemographics` merges these rows from the database for a Philippine pin, together with barangay population and LGU class (`ph_barangays` with coordinates from `pnpm seed:ph:coordinates`; no `data/ph` reads in production). The model does not query Postgres. Web search is only for indicators the tables do not cover (age, poverty, unemployment, and similar). Those searches are not limited to `site:psa.gov.ph`.
 
 Load after PSGC geography exists:
 

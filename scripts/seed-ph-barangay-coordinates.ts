@@ -7,9 +7,8 @@
  */
 import { config } from "dotenv";
 import { readFileSync } from "node:fs";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 
-import { PrismaClient } from "../lib/generated/prisma/client";
 import { PH_BARANGAYS_JSON_PATH } from "../lib/ph/paths";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -18,7 +17,23 @@ type BarangayFile = {
   rows: Array<[string, string, string, string, number, number, number]>;
 };
 
-const BATCH = 500;
+const BATCH = 2_000;
+const COORD_SOURCE = "hdx_via_ph_barangays_json";
+
+const BULK_UPDATE = `
+  UPDATE ph_barangays AS b
+  SET
+    latitude = v.latitude,
+    longitude = v.longitude,
+    coordinate_source = $4
+  FROM (
+    SELECT
+      unnest($1::text[]) AS psgc,
+      unnest($2::double precision[]) AS latitude,
+      unnest($3::double precision[]) AS longitude
+  ) AS v
+  WHERE b.psgc = v.psgc
+`;
 
 async function main() {
   const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
@@ -33,39 +48,38 @@ async function main() {
     process.exit(1);
   }
 
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const pool = new Pool({ connectionString });
   let updated = 0;
 
   try {
-    await prisma.phBarangay.updateMany({
-      data: { latitude: null, longitude: null, coordinateSource: null },
-    });
+    await pool.query(
+      `UPDATE ph_barangays SET latitude = NULL, longitude = NULL, coordinate_source = NULL`,
+    );
 
     for (let index = 0; index < file.rows.length; index += BATCH) {
       const batch = file.rows.slice(index, index + BATCH);
-      const results = await prisma.$transaction(
-        batch.map(([psgc, , , , latitude, longitude]) =>
-          prisma.phBarangay.updateMany({
-            where: { psgc },
-            data: {
-              latitude,
-              longitude,
-              coordinateSource: "hdx_via_ph_barangays_json",
-            },
-          }),
-        ),
-      );
-      updated += results.reduce((sum, row) => sum + row.count, 0);
-      console.log(
-        `  ${Math.min(index + BATCH, file.rows.length)}/${file.rows.length} (${updated} rows updated)`,
-      );
+      const psgcs = batch.map(([psgc]) => psgc);
+      const latitudes = batch.map(([, , , , latitude]) => latitude);
+      const longitudes = batch.map(([, , , , , longitude]) => longitude);
+
+      const result = await pool.query(BULK_UPDATE, [psgcs, latitudes, longitudes, COORD_SOURCE]);
+      updated += result.rowCount ?? 0;
+
+      const done = Math.min(index + BATCH, file.rows.length);
+      console.log(`  ${done}/${file.rows.length} (${updated} rows updated)`);
     }
 
-    const withCoords = await prisma.phBarangay.count({ where: { latitude: { not: null } } });
-    const total = await prisma.phBarangay.count();
+    const counts = await pool.query<{ with_coords: string; total: string }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE latitude IS NOT NULL)::text AS with_coords,
+         COUNT(*)::text AS total
+       FROM ph_barangays`,
+    );
+    const withCoords = Number(counts.rows[0]?.with_coords ?? 0);
+    const total = Number(counts.rows[0]?.total ?? 0);
     console.log(JSON.stringify({ fileRows: file.rows.length, updated, withCoords, totalBarangays: total }, null, 2));
   } finally {
-    await prisma.$disconnect();
+    await pool.end();
   }
 }
 

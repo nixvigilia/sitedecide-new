@@ -1,12 +1,14 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import "@/lib/data/mock-ph-barangay-prisma";
 
-import { findBarangaysInCatchment, preloadPhBarangays } from "@/lib/data/barangay";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { findBarangaysInCatchment, preloadPhBarangays, resetPhBarangayCacheForTests } from "@/lib/data/barangay";
 import { formatMapContext } from "@/lib/map/context";
 import type { MapView } from "@/lib/map/schema";
 
 describe("map context", () => {
-  beforeAll(() => {
-    process.env.PH_BARANGAY_SOURCE = "json";
+  beforeEach(() => {
+    resetPhBarangayCacheForTests();
   });
 
   it("mentions the circle and the whole-barangay population together with travel time", async () => {
