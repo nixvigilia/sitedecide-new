@@ -1,6 +1,8 @@
 import { unzipSync } from "fflate";
 
-import { assertPublicUrl, normalizeText, parseSourceHtml, type SourcePage } from "@/lib/site-context/source-page";
+import { recordApp } from "@/lib/logging/record";
+import { fetchWithPublicRedirects, SOURCE_FETCH_TIMEOUT_MS } from "@/lib/site-context/source-fetch";
+import { normalizeText, parseSourceHtml, type SourcePage } from "@/lib/site-context/source-page";
 
 const HTML_BYTES = 2_000_000;
 const DOCUMENT_BYTES = 8_000_000;
@@ -21,6 +23,18 @@ export class UnreadableSourceError extends Error {
 
 export function isUnreadableSourceError(error: unknown): error is UnreadableSourceError {
   return error instanceof UnreadableSourceError || (error instanceof Error && error.name === "UnreadableSourceError");
+}
+
+function httpStatusFromMessage(message: string) {
+  const match = message.match(/status (\d{3})\b/);
+  return match ? Number(match[1]) : null;
+}
+
+/** True when the origin blocked or rate-limited a server-side fetch (common on national statistics sites). */
+export function isFetchBlockedError(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const status = httpStatusFromMessage(error.message);
+  return status === 401 || status === 403 || status === 429;
 }
 
 export type ResearchDocumentKind = "html" | "pdf" | "csv" | "spreadsheet" | "unknown";
@@ -164,36 +178,58 @@ function byteLimit(kind: ResearchDocumentKind) {
   return DOCUMENT_BYTES;
 }
 
+function logExtraction(input: {
+  url: string;
+  status: number;
+  extractionMethod: "readability" | "strip_tags" | "document";
+  extractedCharacters: number;
+  extractionDurationMs: number;
+}) {
+  void recordApp({
+    level: "info",
+    service: "research.extract",
+    message: "page extracted",
+    metadata: input,
+  });
+}
+
 /** Fetch HTML, PDF, CSV, or Excel and return the same page shape the figure check already uses. */
 export async function fetchReadableSource(raw: string): Promise<SourcePage> {
-  const url = assertPublicUrl(raw);
-  const response = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(20_000),
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-      Accept: "text/html,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*",
-    },
-  });
+  const started = Date.now();
+  const { response, finalUrl } = await fetchWithPublicRedirects(raw, { timeoutMs: SOURCE_FETCH_TIMEOUT_MS });
   if (!response.ok) throw new Error(`The source page returned status ${response.status}.`);
-  const finalUrl = new URL(response.url || url.toString());
-  assertPublicUrl(finalUrl.toString());
   const kind = researchDocumentKind(finalUrl.toString(), response.headers.get("content-type"));
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > byteLimit(kind)) {
     throw new UnreadableSourceError("the publication is too large to read, so its figures are not confirmed.");
   }
-  if (kind === "html") return parseSourceHtml(new TextDecoder().decode(bytes).slice(0, HTML_BYTES), finalUrl);
+  if (kind === "html") {
+    const page = parseSourceHtml(new TextDecoder().decode(bytes).slice(0, HTML_BYTES), finalUrl);
+    logExtraction({
+      url: page.url,
+      status: response.status,
+      extractionMethod: page.extractionMethod ?? "strip_tags",
+      extractedCharacters: page.text.length,
+      extractionDurationMs: Date.now() - started,
+    });
+    return page;
+  }
   if (kind === "unknown") {
     throw new UnreadableSourceError("the publication format could not be read, so its figures are not confirmed.");
   }
-  const text = await extractResearchText(bytes, kind);
+  const text = normalizeText(await extractResearchText(bytes, kind)).slice(0, TEXT_CHARS);
+  logExtraction({
+    url: finalUrl.toString(),
+    status: response.status,
+    extractionMethod: "document",
+    extractedCharacters: text.length,
+    extractionDurationMs: Date.now() - started,
+  });
   return {
     url: finalUrl.toString(),
     hostname: finalUrl.hostname.toLowerCase(),
     title: null,
     publishedAt: null,
-    text: normalizeText(text).slice(0, TEXT_CHARS),
+    text,
   };
 }

@@ -11,6 +11,7 @@ import {
 } from "@/lib/site-context/developments";
 import type { ContextGap, ContextSource, Development, DevelopmentCategory } from "@/lib/site-context/schema";
 import { fetchReadableSource } from "@/lib/site-context/source-document";
+import { filterReachableUrls } from "@/lib/site-context/source-probe";
 import { normalizeText } from "@/lib/site-context/source-page";
 
 const MAX_SEARCHES = 2;
@@ -67,10 +68,12 @@ export async function searchCitedDevelopments(input: {
   const template = getAnalysisTemplate(input.businessCategoryId);
   const developments: Development[] = [];
   const sources: ContextSource[] = [];
+  const projectHits = hits.filter((hit) => PROJECT.test(hit.title));
+  const reachable = new Set(await filterReachableUrls(projectHits.map((hit) => hit.url)));
   let opened = 0;
-  for (const hit of hits) {
+  for (const hit of projectHits) {
     if (opened >= MAX_PAGES) break;
-    if (!PROJECT.test(hit.title)) continue;
+    if (!reachable.has(hit.url)) continue;
     let page;
     try {
       page = await fetchReadableSource(hit.url);
