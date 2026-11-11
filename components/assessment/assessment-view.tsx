@@ -33,6 +33,7 @@ const PEOPLE_CONTEXT: DemographicCategory[] = [
 
 const MARKET_CONTEXT: DemographicCategory[] = [
   "household_income",
+  "lgu_income_class",
   "poverty",
   "employment",
   "population_growth",

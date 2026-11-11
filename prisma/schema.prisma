@@ -207,3 +207,260 @@ model AppLog {
   @@index([service])
   @@map("app_logs")
 }
+
+enum PhCityClass {
+  cc
+  icc
+  huc
+
+  @@map("ph_city_class")
+}
+
+enum PhCityMunicipalityKind {
+  city
+  municipality
+
+  @@map("ph_city_municipality_kind")
+}
+
+enum PhUrbanRural {
+  urban
+  rural
+
+  @@map("ph_urban_rural")
+}
+
+/// One PSA PSGC publication. Every seeded geography row points here.
+model PhGeographyRelease {
+  id        String   @id
+  /// Date the PSGC publication describes, not the day it was loaded.
+  asOf      DateTime @map("as_of") @db.Date
+  sourceUrl String   @map("source_url")
+  publisher String
+
+  regions            PhRegion[]
+  provinces          PhProvince[]
+  cityMunicipalities PhCityMunicipality[]
+  submunicipalities  PhSubmunicipality[]
+  barangays          PhBarangay[]
+
+  @@map("ph_geography_releases")
+}
+
+/// PSA PSGC region (10-digit). `legacyCode` is the older 9-digit code when published.
+model PhRegion {
+  psgc           String @id @db.Char(10)
+  releaseId      String @map("release_id")
+  name           String
+  /// Official designation, e.g. "Region IV-A" or "National Capital Region".
+  regionName     String @map("region_name")
+  legacyCode     String? @map("legacy_code") @db.Char(9)
+  population2020 Int    @map("population_2020")
+  population2024 Int    @map("population_2024")
+
+  release            PhGeographyRelease  @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  provinces          PhProvince[]
+  cityMunicipalities PhCityMunicipality[]
+  submunicipalities  PhSubmunicipality[]
+  barangays          PhBarangay[]
+  regionalWages      PhRegionalWage[]
+
+  @@index([releaseId])
+  @@map("ph_regions")
+}
+
+model PhProvince {
+  psgc                 String @id @db.Char(10)
+  releaseId            String @map("release_id")
+  regionPsgc           String @map("region_psgc") @db.Char(10)
+  name                 String
+  oldName              String? @map("old_name")
+  legacyCode           String? @map("legacy_code") @db.Char(9)
+  incomeClassification String  @map("income_classification")
+  population2020       Int     @map("population_2020")
+  population2024       Int     @map("population_2024")
+
+  release            PhGeographyRelease   @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  region             PhRegion             @relation(fields: [regionPsgc], references: [psgc], onDelete: Restrict)
+  cityMunicipalities PhCityMunicipality[]
+  barangays          PhBarangay[]
+
+  @@index([releaseId])
+  @@index([regionPsgc])
+  @@index([name])
+  @@map("ph_provinces")
+}
+
+/// Cities and municipalities share one PSGC city/municipality level.
+model PhCityMunicipality {
+  psgc                 String                 @id @db.Char(10)
+  releaseId            String                 @map("release_id")
+  regionPsgc           String                 @map("region_psgc") @db.Char(10)
+  /// Null for HUCs, NCR cities, Pateros, Isabela City, and BARMM Special Geographic Area.
+  provincePsgc         String?                @map("province_psgc") @db.Char(10)
+  name                 String
+  oldName              String?                @map("old_name")
+  legacyCode           String?                @map("legacy_code") @db.Char(9)
+  kind                 PhCityMunicipalityKind
+  cityClass            PhCityClass?           @map("city_class")
+  incomeClassification String?                @map("income_classification")
+  isCapital            Boolean                @default(false) @map("is_capital")
+  population2020       Int                    @map("population_2020")
+  population2024       Int                    @map("population_2024")
+
+  release           PhGeographyRelease  @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  region            PhRegion            @relation(fields: [regionPsgc], references: [psgc], onDelete: Restrict)
+  province          PhProvince?         @relation(fields: [provincePsgc], references: [psgc], onDelete: Restrict)
+  submunicipalities PhSubmunicipality[]
+  barangays         PhBarangay[]
+
+  @@index([releaseId])
+  @@index([regionPsgc])
+  @@index([provincePsgc])
+  @@index([kind])
+  @@index([name])
+  @@map("ph_city_municipalities")
+}
+
+/// Manila districts. `provinceCode` is false in the source files.
+model PhSubmunicipality {
+  psgc                 String @id @db.Char(10)
+  releaseId            String @map("release_id")
+  regionPsgc           String @map("region_psgc") @db.Char(10)
+  cityMunicipalityPsgc String @map("city_municipality_psgc") @db.Char(10)
+  name                 String
+  legacyCode           String? @map("legacy_code") @db.Char(9)
+  population2020       Int    @map("population_2020")
+  population2024       Int    @map("population_2024")
+
+  release          PhGeographyRelease @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  region           PhRegion           @relation(fields: [regionPsgc], references: [psgc], onDelete: Restrict)
+  cityMunicipality PhCityMunicipality @relation(fields: [cityMunicipalityPsgc], references: [psgc], onDelete: Restrict)
+  barangays        PhBarangay[]
+
+  @@index([releaseId])
+  @@index([regionPsgc])
+  @@index([cityMunicipalityPsgc])
+  @@map("ph_submunicipalities")
+}
+
+model PhBarangay {
+  psgc                 String       @id @db.Char(10)
+  releaseId            String       @map("release_id")
+  regionPsgc           String       @map("region_psgc") @db.Char(10)
+  provincePsgc         String?      @map("province_psgc") @db.Char(10)
+  cityMunicipalityPsgc String       @map("city_municipality_psgc") @db.Char(10)
+  /// Derived from the PSGC prefix when the barangay sits in a Manila district.
+  submunicipalityPsgc  String?      @map("submunicipality_psgc") @db.Char(10)
+  name                 String
+  legacyCode           String?      @map("legacy_code") @db.Char(9)
+  urbanRural           PhUrbanRural @map("urban_rural")
+  isPoblacion          Boolean      @map("is_poblacion")
+  /// Null when PSA publishes "-" (barangay created after the 2020 census).
+  population2020       Int?         @map("population_2020")
+  population2024       Int          @map("population_2024")
+  /// Barangay centroid (HDX/OCHA via fish-and-bear/psgc). Null until coordinate seed runs.
+  latitude             Float?       @map("latitude")
+  longitude            Float?       @map("longitude")
+  coordinateSource       String?      @map("coordinate_source")
+
+  release          PhGeographyRelease  @relation(fields: [releaseId], references: [id], onDelete: Restrict)
+  region           PhRegion            @relation(fields: [regionPsgc], references: [psgc], onDelete: Restrict)
+  province         PhProvince?         @relation(fields: [provincePsgc], references: [psgc], onDelete: Restrict)
+  cityMunicipality PhCityMunicipality  @relation(fields: [cityMunicipalityPsgc], references: [psgc], onDelete: Restrict)
+  submunicipality  PhSubmunicipality?  @relation(fields: [submunicipalityPsgc], references: [psgc], onDelete: Restrict)
+
+  @@index([releaseId])
+  @@index([regionPsgc])
+  @@index([provincePsgc])
+  @@index([cityMunicipalityPsgc])
+  @@index([submunicipalityPsgc])
+  @@index([name])
+  @@map("ph_barangays")
+}
+
+enum PhFamilyIncomeLevel {
+  region
+  province
+  city
+
+  @@map("ph_family_income_level")
+}
+
+/// PSA Family Income and Expenditure Survey publication (several reference years).
+model PhFamilyIncomeRelease {
+  id              String @id
+  publisher       String
+  sourceUrl       String @map("source_url")
+  title           String
+  /// Reference year PSA marks as preliminary, if any.
+  preliminaryYear Int?   @map("preliminary_year")
+
+  rows PhFamilyIncome[]
+
+  @@map("ph_family_income_releases")
+}
+
+/// Average annual family income and expenditure for a region, province, or HUC.
+model PhFamilyIncome {
+  releaseId             String              @map("release_id")
+  psgc                  String              @db.Char(10)
+  level                 PhFamilyIncomeLevel
+  name                  String
+  year                  Int
+  preliminary           Boolean             @default(false)
+  /// Family count, not the published "in thousands" figure.
+  families              Int
+  averageIncomePhp      Int                 @map("average_income_php")
+  averageExpenditurePhp Int                 @map("average_expenditure_php")
+
+  release PhFamilyIncomeRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@id([releaseId, psgc, year])
+  @@index([psgc, year])
+  @@map("ph_family_incomes")
+}
+
+/// PSA Occupational Wages Survey publication.
+model PhLaborStatisticsRelease {
+  id        String   @id
+  asOf      DateTime @map("as_of") @db.Date
+  publisher String
+  sourceUrl String   @map("source_url")
+  title     String
+
+  regionalWages PhRegionalWage[]
+  industryWages PhIndustryWage[]
+
+  @@map("ph_labor_statistics_releases")
+}
+
+/// Average monthly pay of time-rated full-time workers in one region.
+model PhRegionalWage {
+  releaseId  String @map("release_id")
+  regionPsgc String @map("region_psgc") @db.Char(10)
+  basicPay   Int    @map("basic_pay")
+  allowance  Int
+  wageRate   Int    @map("wage_rate")
+
+  release PhLaborStatisticsRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  region  PhRegion                 @relation(fields: [regionPsgc], references: [psgc], onDelete: Cascade)
+
+  @@id([releaseId, regionPsgc])
+  @@map("ph_regional_wages")
+}
+
+/// National average monthly pay for one major industry group.
+model PhIndustryWage {
+  releaseId   String @map("release_id")
+  industryKey String @map("industry_key")
+  label       String
+  basicPay    Int    @map("basic_pay")
+  allowance   Int
+  wageRate    Int    @map("wage_rate")
+
+  release PhLaborStatisticsRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+
+  @@id([releaseId, industryKey])
+  @@map("ph_industry_wages")
+}

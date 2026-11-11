@@ -54,7 +54,7 @@ export function DashboardSidebar() {
 
 export function MobileHeader() {
   return (
-    <header className="mb-2.5 flex h-16 shrink-0 items-center justify-between rounded-[1.75rem] bg-[#0f172a] px-4 text-[#f8fafc] shadow-[0_10px_35px_rgba(15,23,42,0.18)] md:hidden">
+    <header className="mb-2 flex h-12 shrink-0 items-center justify-between rounded-[1.25rem] bg-[#0f172a] px-3 text-[#f8fafc] shadow-[0_10px_35px_rgba(15,23,42,0.18)] md:hidden">
       <Wordmark href="/dashboard" mark={28} />
       <Suspense fallback={<NavLinksFallback compact tone="dark" />}>
         <NavLinks compact tone="dark" />

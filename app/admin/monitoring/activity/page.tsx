@@ -45,7 +45,10 @@ async function ActivityLogsContent({
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-primary">Activity logs</h1>
-        <p className="text-sm text-slate">Append-only audit records. Filters run in the database.</p>
+        <p className="text-sm text-slate">
+          Append-only audit records. Filters run in the database. Times and date filters use Philippine
+          time (PHT).
+        </p>
       </div>
       <form className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" method="get">
         <Input defaultValue={param(params, "actor")} name="actor" placeholder="User ID" />

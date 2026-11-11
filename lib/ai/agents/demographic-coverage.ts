@@ -3,7 +3,6 @@ import {
   isInternationalStatisticsHost,
   isNationalStatisticsHost,
   isSecondaryPublisherHost,
-  nationalStatisticsHosts,
   STATISTICAL_PUBLICATION,
 } from "@/lib/ai/demographic-publishers";
 import { findBusinessCategory } from "@/lib/map/categories";
@@ -155,9 +154,10 @@ export function placeSearchTerms(admin: AdminArea | null, siteLabel?: string) {
 }
 
 /**
- * At most three searches: official site query when we know the statistics office,
- * one open census query (or a country-level official query), and one business
- * supplement when income, jobs, poverty, or daytime population leads.
+ * At most three searches. No site: restriction: statistics-office hosts are used to rank
+ * pages that already opened, because many of those sites block fetches.
+ * One census query, one official-statistics query, and one business supplement when
+ * income, jobs, poverty, or daytime population leads.
  */
 export function demographicSearchQueries(input: {
   admin: AdminArea | null;
@@ -167,16 +167,11 @@ export function demographicSearchQueries(input: {
 }) {
   const place = placeSearchTerms(input.admin, input.siteLabel);
   if (!place) return [];
-  const code = input.admin?.countryCode?.toUpperCase() ?? null;
-  const host = nationalStatisticsHosts(code)[0];
   const country = input.admin?.country?.trim();
-  const open = `${place} population census`.slice(0, 128);
-  const queries = host
-    ? [`${place} population site:${host}`.slice(0, 128), open]
-    : [
-        [place, country, "population census"].filter(Boolean).join(" ").slice(0, 128),
-        `${place} official statistics population`.slice(0, 128),
-      ];
+  const queries = [
+    [place, country, "population census"].filter(Boolean).join(" ").slice(0, 128),
+    `${place} official statistics population`.slice(0, 128),
+  ];
   const term = supplementalTerm(demographicFocus(input.businessCategoryId, input.focus).categories);
   if (term) {
     const extra = `${place} ${term}`.slice(0, 128);

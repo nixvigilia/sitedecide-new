@@ -1,0 +1,1 @@
+export { PH_DATA_DIR, PH_GEOGRAPHY_DATA_DIR, PH_PSA_DATA_DIR, PH_BARANGAYS_JSON_PATH } from "@/lib/ph/paths";

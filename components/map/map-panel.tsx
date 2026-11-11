@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 import { DEFAULT_MARKER_COLORS, type MarkerColors } from "@/lib/map/marker-colors";
 
@@ -62,6 +62,8 @@ export function MapPanel({
   editsLocked = false,
 }: MapPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const [mapWidth, setMapWidth] = useState(62);
+  const asideRef = useRef<HTMLDivElement>(null);
   const [markerColors, setMarkerColors] = useState<MarkerColors>(DEFAULT_MARKER_COLORS);
   const [contourColors, setContourColors] = useState<MarkerColors>({});
   const isLargeScreen = useMediaQuery("(min-width: 1024px)");
@@ -77,14 +79,50 @@ export function MapPanel({
     setIsEditing(false);
   }
 
+  function startResize(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!isLargeScreen) return;
+    const parent = asideRef.current?.parentElement;
+    if (!parent) return;
+    event.preventDefault();
+    const bounds = parent.getBoundingClientRect();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+
+    function move(pointer: PointerEvent) {
+      const percent = ((bounds.right - pointer.clientX) / bounds.width) * 100;
+      setMapWidth(Math.min(78, Math.max(34, percent)));
+    }
+
+    function stop() {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+    }
+
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  }
+
   return (
-    <aside
+    <div
       className={cn(
-        "flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)]",
-        "lg:relative lg:flex lg:w-[62%] lg:min-w-[24rem]",
-        isOpen ? "fixed inset-0 z-40 flex" : "hidden",
+        "min-h-0 min-w-0 lg:relative lg:flex lg:min-w-[18rem] lg:max-w-[78%]",
+        isOpen ? "flex max-lg:flex-1" : "hidden lg:flex",
       )}
+      ref={asideRef}
+      style={isLargeScreen ? { width: `${mapWidth}%` } : undefined}
     >
+      <button
+        aria-label="Drag to resize the map"
+        className="absolute top-1/2 left-0 z-30 hidden -translate-x-[calc(50%+0.3125rem)] -translate-y-1/2 cursor-col-resize touch-none text-[#64748b] lg:block"
+        onPointerDown={startResize}
+        title="Drag to resize the map"
+        type="button"
+      >
+        <span className="material-symbols-outlined text-[18px]">drag_indicator</span>
+      </button>
+      <aside className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white max-lg:rounded-none max-lg:shadow-none lg:rounded-[1.75rem] lg:shadow-[0_10px_35px_rgba(0,0,0,0.04)]">
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-primary/6 px-4">
         <div className="flex min-w-0 items-center gap-2">
           <span className="material-symbols-outlined text-[18px] text-sky">map</span>
@@ -108,12 +146,13 @@ export function MapPanel({
             </button>
           ) : null}
           <button
-            aria-label="Close map"
-            className="flex size-8 items-center justify-center rounded-md text-outline hover:bg-surface-container-low hover:text-primary lg:hidden"
+            aria-label="Back to chat"
+            className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-primary hover:bg-surface-container-low lg:hidden"
             onClick={onClose}
             type="button"
           >
-            <span className="material-symbols-outlined text-[18px]">close</span>
+            <span className="material-symbols-outlined text-[18px]">forum</span>
+            Chat
           </button>
         </div>
       </div>
@@ -132,6 +171,7 @@ export function MapPanel({
             }
             onMarkerColorChange={(kind, color) => setMarkerColors((current) => ({ ...current, [kind]: color }))}
             onViewChange={onViewChange}
+            searchCountry={searchCountry}
             view={view}
           />
         ) : (
@@ -178,5 +218,6 @@ export function MapPanel({
         ) : null}
       </div>
     </aside>
+    </div>
   );
 }

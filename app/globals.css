@@ -243,6 +243,18 @@
     }
   }
 
+  /* Clip a 1px gap if the canvas box is slightly short during a zoom.
+     Do not force the canvas or its container to 100%: Mapbox sizes and scales
+     that box while zooming, and HTML pins are positioned against it. */
+  .sitedecide-map.mapboxgl-map {
+    overflow: hidden;
+  }
+
+  /* Pins use z-index 1 and 4. The click popup has to sit above them. */
+  .sitedecide-map .mapboxgl-popup {
+    z-index: 6;
+  }
+
   .sitedecide-map .mapboxgl-ctrl-logo,
   .sitedecide-map .mapboxgl-ctrl-attrib,
   .sitedecide-map .mapboxgl-ctrl-compass,

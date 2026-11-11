@@ -42,3 +42,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Reference datasets — restore with pnpm ph:data:pull (auto-backed up to R2 on commit when changed)
+/data/**
+!/data/**/
+!/data/**/README.md
+
+# Last successful local PH → R2 fingerprint (see scripts/ph-data-backup-if-changed.ts)
+.data/

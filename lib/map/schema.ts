@@ -29,7 +29,7 @@ export const isochroneProfileSchema = z.enum(["driving", "walking", "cycling"]);
 /** Travel-time contours from the Mapbox Isochrone API. At most four, each at most 60 minutes. */
 export const isochroneSchema = z.object({
   profile: isochroneProfileSchema.default("driving"),
-  contoursMinutes: z.array(z.number().int().min(1).max(60)).min(1).max(4).default([5, 8]),
+  contoursMinutes: z.array(z.number().int().min(1).max(60)).min(1).max(4).default([10]),
 });
 
 /** The payload every map view renders: chat tool results and saved analyses. */
@@ -84,8 +84,9 @@ export type IsochroneProfile = z.infer<typeof isochroneProfileSchema>;
 export type Isochrone = z.infer<typeof isochroneSchema>;
 export type MapView = z.infer<typeof mapViewSchema>;
 
-/** Minute chips shown on the map (half of common drive-time bands). */
-export const CONTOUR_MINUTE_CHOICES = [3, 5, 8, 15, 23, 30] as const;
+/** Minute chips shown on the map. Mapbox allows at most four contours, each from 1 to 60. */
+export const CONTOUR_MINUTE_CHOICES = [5, 10, 15, 30, 60] as const;
+export const MAX_CONTOUR_COUNT = 4;
 
 const PROFILE_LABEL: Record<IsochroneProfile, string> = {
   driving: "drive",

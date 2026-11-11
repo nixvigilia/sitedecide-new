@@ -4,6 +4,7 @@ import type { AuditAction, SecurityClassification } from "@/lib/logging/catalog"
 import { persistsAppLevel, securitySeverity } from "@/lib/logging/catalog";
 import { describeError } from "@/lib/logging/describe-error";
 import { redact, redactString, type JsonValue } from "@/lib/logging/redact";
+import { formatLogInstant } from "@/lib/time";
 
 export type RequestMeta = {
   requestId: string | null;
@@ -76,7 +77,7 @@ function requestFields(meta: RequestMeta) {
 }
 
 function envelope(kind: string, row: object) {
-  return JSON.stringify({ kind, time: new Date().toISOString(), ...row });
+  return JSON.stringify({ kind, time: formatLogInstant(), ...row });
 }
 
 async function safeSchedule(sinks: LogSinks, kind: string, write: () => Promise<void>) {
@@ -85,7 +86,7 @@ async function safeSchedule(sinks: LogSinks, kind: string, write: () => Promise<
       await write();
     } catch {
       sinks.writeStdout(
-        JSON.stringify({ kind: "log_persist_failed", log: kind, time: new Date().toISOString() }),
+        JSON.stringify({ kind: "log_persist_failed", log: kind, time: formatLogInstant() }),
       );
     }
   };

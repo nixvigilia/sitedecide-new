@@ -399,9 +399,9 @@ export function SiteSetup({
         Continue
         <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
       </button>
-      {onOpenMap && canProceed ? (
+      {onOpenMap ? (
         <p className="text-center text-xs text-outline lg:hidden">
-          Continue to lock this site and focus the map on your location.
+          After you continue, use the Map tab to inspect the pin.
         </p>
       ) : null}
     </div>

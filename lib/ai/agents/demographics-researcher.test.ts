@@ -92,11 +92,11 @@ beforeEach(() => {
 });
 
 describe("researchDemographics", () => {
-  it("asks the Philippine Statistics Authority before reading a verified figure", async () => {
+  it("asks published pages before reading a verified figure", async () => {
     const research = await researchDemographics({ site, businessCategoryId: null });
     const queries = vi.mocked(searchWeb).mock.calls.map((call) => call[0]);
-    expect(queries[0]).toContain("site:psa.gov.ph");
-    expect(queries.join("\n")).not.toContain("philatlas.com");
+    expect(queries.join("\n")).not.toContain("site:");
+    expect(queries[0]).toContain("population census");
     expect(research.findings).toHaveLength(1);
     expect(research.findings[0]).toMatchObject({
       category: "population",
@@ -187,7 +187,7 @@ describe("researchDemographics", () => {
     expect(research.contradictions).toHaveLength(1);
     expect(research.contradictions[0]).toMatch(/population count/);
     expect(research.contradictions[0]).not.toMatch(/same publisher/);
-    expect(research.findings.find((finding) => finding.value === 500000)?.confidence).toBe("medium");
+    expect(research.findings.find((finding) => finding.value === 500000)?.confidence).toBe("low");
     expect(research.findings.find((finding) => finding.value === 500000)?.evidence).toBe("researched");
   });
 
@@ -216,7 +216,8 @@ describe("researchDemographics", () => {
     const prompt = String(vi.mocked(generateText).mock.calls[0]?.[0] && (vi.mocked(generateText).mock.calls[0][0] as { prompt?: string }).prompt);
     expect(prompt).toContain("daytime_population");
     expect(prompt).toContain("psa.gov.ph");
-    expect(research.findings).toHaveLength(0);
+    expect(research.findings).toHaveLength(1);
+    expect(research.findings[0]).toMatchObject({ category: "population", value: 3555 });
     expect(research.gaps.some((gap) => gap.includes("does not state this figure"))).toBe(true);
   });
 
@@ -236,23 +237,27 @@ describe("researchDemographics", () => {
     });
     const research = await researchDemographics({ site, businessCategoryId: null });
     expect(generateText).not.toHaveBeenCalled();
-    expect(research.findings).toHaveLength(0);
+    expect(research.findings).toHaveLength(1);
+    expect(research.findings[0]).toMatchObject({ category: "population", value: 3555, geography: { name: "Anabu II-A" } });
     expect(research.gapDetails?.every((gap) => gap.kind === "unreadable_source")).toBe(true);
     expect(demographicsLookupFailed(research)).toBe(false);
   });
 
-  it("treats a failed search as a failed lookup", async () => {
+  it("still returns bundled PSA population when search fails for a Philippine pin", async () => {
     vi.mocked(searchWeb).mockRejectedValue(new Error("DeepSeek search failed (429)."));
     const research = await researchDemographics({ site, businessCategoryId: null });
     expect(generateText).not.toHaveBeenCalled();
-    expect(demographicsLookupFailed(research)).toBe(true);
+    expect(demographicsLookupFailed(research)).toBe(false);
+    expect(research.findings[0]).toMatchObject({ category: "population", value: 3555 });
   });
 
-  it("treats pages that cannot be fetched as a failed lookup", async () => {
+  it("uses bundled PSA data when every source page fails to open", async () => {
     vi.mocked(fetchReadableSource).mockRejectedValue(new Error("The source page returned status 500."));
     const research = await researchDemographics({ site, businessCategoryId: null });
     expect(generateText).not.toHaveBeenCalled();
-    expect(demographicsLookupFailed(research)).toBe(true);
+    expect(research.findings).toHaveLength(1);
+    expect(research.findings[0].value).toBe(3555);
+    expect(demographicsLookupFailed(research)).toBe(false);
   });
 
   it("does not give a non-statistical government page the confidence of a census release", async () => {

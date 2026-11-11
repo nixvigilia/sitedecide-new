@@ -18,20 +18,23 @@ const imus: AdminArea = {
 };
 
 describe("demographicSearchQueries", () => {
-  it("searches the Philippine Statistics Authority before an open census query", () => {
+  it("uses a general census query and does not restrict the search to a statistics-office site", () => {
     const queries = demographicSearchQueries({ admin: imus, siteLabel: "Anabu II-A, Imus City" });
-    expect(queries[0]).toContain("site:psa.gov.ph");
-    expect(queries.join("\n")).not.toContain("site:philatlas.com");
-    expect(queries[1]).toContain("population census");
+    expect(queries.join("\n")).not.toContain("site:");
+    expect(queries.join("\n")).not.toContain("scene.ph");
+    expect(queries[0]).toContain("population census");
+    expect(queries[0]).toContain("Philippines");
     expect(queries).toHaveLength(2);
   });
 
-  it("keeps a site query for countries with a known statistics office", () => {
+  it("does not add a site: query for other statistics offices", () => {
     const queries = demographicSearchQueries({
       admin: { countryCode: "GB", country: "United Kingdom", names: ["Manchester"], label: "Manchester" },
       siteLabel: "Manchester",
     });
-    expect(queries[0]).toContain("site:ons.gov.uk");
+    expect(queries.every((query) => !query.includes("site:"))).toBe(true);
+    expect(queries[0]).toContain("population census");
+    expect(queries[0]).toContain("United Kingdom");
   });
 
   it("uses a country-level official query when no statistics host is preselected", () => {
@@ -79,7 +82,7 @@ describe("scoreDemographicCandidate", () => {
       "PH",
     );
     const philatlas = scoreDemographicCandidate(
-      { url: "https://philatlas.com/luzon/r04a/cavite/imus.html", title: "Imus", snippet: "population" },
+      { url: "https://www.citypopulation.de/en/philippines/imus/", title: "Imus", snippet: "population" },
       "PH",
     );
     expect(philatlas).toBeGreaterThan(tourism);
