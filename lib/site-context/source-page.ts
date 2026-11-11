@@ -1,5 +1,5 @@
 import { Readability } from "@mozilla/readability";
-import { JSDOM } from "jsdom";
+import { parseHTML } from "linkedom";
 
 const MAX_BYTES = 2_000_000;
 const BLOCKED_HOST = /^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i;
@@ -75,8 +75,9 @@ export function readabilityTextIsUseful(text: string) {
 
 function readabilityText(html: string, url: URL) {
   try {
-    const dom = new JSDOM(html, { url: url.toString() });
-    const article = new Readability(dom.window.document).parse();
+    const { document } = parseHTML(html);
+    Object.defineProperty(document, "URL", { value: url.toString(), configurable: true });
+    const article = new Readability(document).parse();
     const text = article?.textContent?.trim() ?? "";
     return text || null;
   } catch {
