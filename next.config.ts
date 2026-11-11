@@ -97,7 +97,7 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
-  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg", "prisma", "unpdf"],
+  serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg", "prisma", "unpdf", "jsdom"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

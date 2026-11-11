@@ -103,7 +103,7 @@ Extend `marketSearchQueries` without raising `MAX_SEARCHES` above 3:
 - Delivery: keep a delivery-area query. Do not use the word “demand” in the query as if the search result were demand.
 - Walk-in and mixed: one local-economy or industry query using the business label, plus one query only when the category is known to need a special indicator (hotel already does).
 
-Stop using `selectDemographicPages` for market URLs, or give market research its own ranker that does not prefer census hosts. Census ranking is appropriate in `researchDemographics` only. This is the highest-leverage fix inside market research.
+Stop using `selectDemographicPages` for market URLs, or give market research its own ranker that does not prefer census hosts. Census ranking is appropriate in `researchDemographics` only. This is the highest-leverage fix inside market research. Web open and HTML extraction are described in `docs/architecture/web-research-extraction.md`.
 
 Do not add a model call that estimates market size when pages do not state a number.
 

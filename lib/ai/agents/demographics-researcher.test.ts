@@ -20,6 +20,9 @@ vi.mock("@/lib/site-context/us-census", () => ({
   hasUsCensusKey: vi.fn(() => true),
   fetchUsCensusDemographics: vi.fn(),
 }));
+vi.mock("@/lib/site-context/source-probe", () => ({
+  filterReachableUrls: vi.fn(async (urls: string[]) => urls),
+}));
 vi.mock("@/lib/site-context/source-document", async () => {
   const actual = await vi.importActual<typeof import("@/lib/site-context/source-document")>(
     "@/lib/site-context/source-document",

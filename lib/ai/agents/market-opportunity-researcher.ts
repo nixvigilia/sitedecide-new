@@ -18,11 +18,13 @@ import { findBusinessCategory } from "@/lib/map/categories";
 import { reverseGeocodeAdmin, type AdminArea } from "@/lib/mapbox/search";
 import { recordApp } from "@/lib/logging/record";
 import { fetchReadableSource, isFetchBlockedError } from "@/lib/site-context/source-document";
+import { filterReachableUrls } from "@/lib/site-context/source-probe";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
 
 const MAX_SEARCHES = 3;
 const OPEN_PAGES = 3;
-const PAGE_ATTEMPTS = 6;
+const PAGE_ATTEMPTS = 14;
+const SEARCH_HITS = 10;
 
 const instructions = `You research published indicators of demand for one business at one location. You do not talk to the owner. You do not score the site.
 
@@ -149,7 +151,7 @@ export async function researchMarketOpportunity(input: MarketResearchInput): Pro
   for (const query of queries) {
     try {
       const { results } = await searchWeb(query, { actorId: input.actorId, source: "market" });
-      seeded.push(...results.slice(0, 5).map((result) => ({ title: result.title, url: result.url, snippet: result.snippet })));
+      seeded.push(...results.slice(0, SEARCH_HITS).map((result) => ({ title: result.title, url: result.url, snippet: result.snippet })));
     } catch (error) {
       failures += 1;
       await warn("search", error);
@@ -158,7 +160,8 @@ export async function researchMarketOpportunity(input: MarketResearchInput): Pro
   if (queries.length > 0 && failures === queries.length) {
     return empty(input, admin, "failed", [MARKET_LOOKUP_FAILED]);
   }
-  const urls = selectDemographicPages(seeded, admin?.countryCode, PAGE_ATTEMPTS).map((item) => item.url);
+  const ranked = selectDemographicPages(seeded, admin?.countryCode, PAGE_ATTEMPTS).map((item) => item.url);
+  const urls = await filterReachableUrls(ranked);
   const opened: SourcePage[] = [];
   const blockedHosts = new Set<string>();
   for (const url of urls) {

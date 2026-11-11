@@ -42,13 +42,15 @@ import {
   isFetchBlockedError,
   isUnreadableSourceError,
 } from "@/lib/site-context/source-document";
+import { filterReachableUrls } from "@/lib/site-context/source-probe";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
 import { mergePhBarangayDemographics } from "@/lib/site-context/ph-census";
 import { fetchUsCensusDemographics, hasUsCensusKey } from "@/lib/site-context/us-census";
 
 const MAX_SEARCHES = 3;
 const OPEN_PAGES = 4;
-const PAGE_ATTEMPTS = 8;
+const PAGE_ATTEMPTS = 14;
+const SEARCH_HITS = 10;
 
 /** Kept for callers that only need the place query. Business focus adds at most one supplement. */
 export function publisherSearchQueries(admin: AdminArea | null, siteLabel?: string) {
@@ -314,7 +316,7 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       const { results } = await searchWeb(query, { actorId: input.actorId, source: "demographics" });
       seeded.push({
         query,
-        results: results.slice(0, 5).map((result) => ({
+        results: results.slice(0, SEARCH_HITS).map((result) => ({
           title: result.title,
           url: result.url,
           snippet: result.snippet,
@@ -338,7 +340,8 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
     admin?.countryCode,
     PAGE_ATTEMPTS,
   ).map((result) => result.url);
-  const { opened, unreadable } = await openDemographicPages(resultUrls, warn);
+  const reachableUrls = await filterReachableUrls(resultUrls);
+  const { opened, unreadable } = await openDemographicPages(reachableUrls, warn);
 
   if (opened.length === 0) {
     if (unreadable.length) {
@@ -373,6 +376,22 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
   }
 
   const verified = await verifyCandidates(input, admin, candidates, opened);
+  const rejected = verified.gapDetails?.filter((gap) => gap.kind === "no_published" || gap.kind === "unreadable_source").length ?? 0;
+  const verifiedCount = verified.findings.length;
+  const considered = verifiedCount + rejected;
+  if (considered > 0) {
+    await recordApp({
+      level: "info",
+      service: "research.demographics",
+      message: "verified evidence retention",
+      actorId: input.actorId,
+      metadata: {
+        verified: verifiedCount,
+        rejected,
+        retention: verifiedCount / considered,
+      },
+    });
+  }
   addUnreadableGaps(verified, unreadable);
   appendPreferredGaps(verified, input);
   return await finalizeDemographicsResearch(verified, input, admin);
