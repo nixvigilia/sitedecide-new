@@ -1,0 +1,8 @@
+{
+  "files.watcherExclude": {
+    "**/data/ph/**": true
+  },
+  "search.exclude": {
+    "**/data/ph/**": true
+  }
+}

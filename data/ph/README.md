@@ -17,9 +17,9 @@ pnpm ph:data:push    # upload archive
 pnpm ph:data:pull    # restore into data/
 ```
 
-Pre-commit and pre-push call the same archive upload when `data/ph` changed (`SKIP_PH_R2_BACKUP=1` to skip once; `PH_R2_AUTO_BACKUP=0` to disable).
+Pre-push uploads the archive when `data/ph` changed (`SKIP_PH_R2_BACKUP=1` to skip once; `PH_R2_AUTO_BACKUP=0` to disable).
 
-Git: only `data/**/README.md` is tracked; do not `git add .` if it feels slow — use `git add -u` and path-specific adds. Optional: `git config core.untrackedCache true` speeds up status on Windows.
+Git: only these READMEs are tracked (`/data/` is gitignored). Stage code with `git add -u` or path-specific adds—not `git add .` on a fresh clone before pulling PH data. New README under `data/`: `git add -f path/to/README.md`. One-off commit without R2 hook: `SKIP_PH_R2_BACKUP=1` (or `PH_R2_AUTO_BACKUP=0` in `.env`).
 
 `pnpm db:seed:ph` pulls the archive automatically when staging is missing.
 

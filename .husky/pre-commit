@@ -1,1 +1,2 @@
-pnpm exec tsx scripts/ph-data-backup-if-changed.ts
+# PH R2 backup runs on pre-push only (avoids tar/upload on every commit in Cursor).
+:

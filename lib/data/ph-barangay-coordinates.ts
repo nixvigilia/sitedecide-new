@@ -2,7 +2,7 @@ import "server-only";
 
 import { readFileSync } from "node:fs";
 
-import { PH_BARANGAYS_JSON_PATH } from "@/lib/ph/paths";
+import { PH_BARANGAYS_JSON_PATH } from "@/lib/ph/paths-app";
 import { prisma } from "@/lib/prisma";
 import type { BarangayRecord } from "@/lib/map/barangays";
 
