@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
 import type { AppLogLevel, SecuritySeverity } from "@/lib/generated/prisma/enums";
+import { startOfPhilippineDay } from "@/lib/time";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -36,9 +37,7 @@ export function dateRange(params: SearchParams) {
 }
 
 function parseDay(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return startOfPhilippineDay(value);
 }
 
 export async function windowStart(params: SearchParams) {

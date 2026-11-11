@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { formatDistance } from "@/lib/format";
 import {
   contourColor,
   DEFAULT_MARKER_COLORS,
@@ -13,24 +14,33 @@ import { cn } from "@/lib/utils";
 
 export function MapLegend({
   view,
+  barangay = null,
   colors = DEFAULT_MARKER_COLORS,
   contourColors = {},
   onColorChange,
   onContourColorChange,
   onRemoveKind,
   onRemoveContour,
+  onRemoveRadius,
   onRenameGroup,
   hiddenNameKeys = [],
   onToggleNames,
   className,
 }: {
   view: MapView;
+  barangay?: {
+    color: string;
+    namesHidden: boolean;
+    onColorChange?: (color: string) => void;
+    onToggleNames?: () => void;
+  } | null;
   colors?: MarkerColors;
   contourColors?: MarkerColors;
   onColorChange?: (group: string, color: string) => void;
   onContourColorChange?: (minute: number, color: string) => void;
   onRemoveKind?: (group: string) => void;
   onRemoveContour?: (minute: number) => void;
+  onRemoveRadius?: () => void;
   onRenameGroup?: (group: string, label: string) => void;
   hiddenNameKeys?: string[];
   onToggleNames?: (group: string) => void;
@@ -43,10 +53,11 @@ export function MapLegend({
     return rows;
   }, []);
   const contours = [...(view.isochrone?.contoursMinutes ?? [])].sort((a, b) => a - b);
+  const radius = view.radiusMeters ?? null;
   const [openKind, setOpenKind] = useState<string | null>(null);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  if (groups.length === 0 && contours.length === 0) return null;
+  if (groups.length === 0 && contours.length === 0 && radius == null && !barangay) return null;
   const profile = view.isochrone ? isochroneProfileLabel(view.isochrone.profile) : null;
   const interactive = Boolean(
     onColorChange || onContourColorChange || onRemoveKind || onRemoveContour || onToggleNames,
@@ -149,8 +160,100 @@ export function MapLegend({
         </ul>
       ) : null}
 
+      {radius != null ? (
+        <div className={cn("flex items-center gap-2 px-1 py-1", contours.length > 0 && "mt-1")}>
+          <span className="size-2.5 shrink-0 rounded-sm border border-dashed border-[#4b90b8] bg-[#4b90b8]/20" />
+          <span className="min-w-0 flex-1 font-medium text-on-secondary-container">{formatDistance(radius)} catchment</span>
+          {onRemoveRadius ? (
+            <button
+              aria-label={`Remove ${formatDistance(radius)} catchment`}
+              className="rounded text-outline hover:bg-white/70 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+              onClick={onRemoveRadius}
+              title={`Remove ${formatDistance(radius)} catchment`}
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {barangay ? (
+        <div className={cn("px-1 py-1", (contours.length > 0 || radius != null) && "mt-1 border-t border-primary/8 pt-1.5")}>
+          <div className={rowGrid}>
+            {barangay.onColorChange ? (
+              <button
+                aria-expanded={openKind === "barangay"}
+                aria-label="Change barangay pin color"
+                className={cn(
+                  "size-3.5 justify-self-center rounded-full ring-1 ring-primary/20 ring-offset-1 hover:ring-primary focus-visible:outline-2 focus-visible:outline-primary",
+                  openKind === "barangay" && "ring-2 ring-primary",
+                )}
+                onClick={() => setOpenKind((current) => (current === "barangay" ? null : "barangay"))}
+                style={{ backgroundColor: barangay.color }}
+                title="Change pin color"
+                type="button"
+              />
+            ) : (
+              <span className="size-2.5 justify-self-center rounded-full" style={{ backgroundColor: barangay.color }} />
+            )}
+            <span className="min-w-0 truncate">Barangays</span>
+            {barangay.onToggleNames ? (
+              <button
+                aria-checked={!barangay.namesHidden}
+                aria-label={barangay.namesHidden ? "Show barangay names" : "Hide barangay names"}
+                className="justify-self-center rounded-full focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={barangay.onToggleNames}
+                role="switch"
+                title={barangay.namesHidden ? "Show barangay names" : "Hide barangay names"}
+                type="button"
+              >
+                <span
+                  className={cn(
+                    "relative block h-4 w-7 rounded-full transition-colors",
+                    barangay.namesHidden ? "bg-outline/40" : "bg-primary",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-transform",
+                      barangay.namesHidden ? "left-0.5" : "left-[calc(100%-0.875rem-2px)]",
+                    )}
+                  />
+                </span>
+              </button>
+            ) : showNameColumn ? (
+              <span aria-hidden className="size-3.5 justify-self-center" />
+            ) : null}
+            {showRemoveColumn ? <span aria-hidden className="size-3.5 justify-self-center" /> : null}
+          </div>
+          {openKind === "barangay" && barangay.onColorChange ? (
+            <div aria-label="Barangay colors" className="mt-1.5 ml-5 flex flex-wrap gap-1.5" role="listbox">
+              {["#1e2b4d", ...MARKER_COLOR_CHOICES].map((color) => (
+                <button
+                  aria-label={color === "#1e2b4d" ? "Dark text" : color}
+                  aria-selected={barangay.color === color}
+                  className={cn(
+                    "size-4 rounded-full border border-primary/15 focus-visible:outline-2 focus-visible:outline-primary",
+                    barangay.color === color && "ring-2 ring-primary ring-offset-1",
+                  )}
+                  key={color}
+                  onClick={() => {
+                    barangay.onColorChange?.(color);
+                    setOpenKind(null);
+                  }}
+                  style={{ backgroundColor: color }}
+                  title={color === "#1e2b4d" ? "Dark text" : "Pin color"}
+                  type="button"
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {groups.length > 0 ? (
-        <div className={cn(contours.length > 0 && "mt-2 border-t border-primary/8 pt-1.5")}>
+        <div className={cn((contours.length > 0 || radius != null) && "mt-2 border-t border-primary/8 pt-1.5")}>
           {showNameColumn ? (
             <div className={cn(rowGrid, "px-1 pb-0.5 text-[10px] text-outline")}>
               <span aria-hidden className="size-3.5" />

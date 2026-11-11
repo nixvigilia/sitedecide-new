@@ -41,6 +41,8 @@ export const demographicCategorySchema = z.enum([
   "population_growth",
   "daytime_population",
   "urbanization",
+  /** DOF/BLGF LGU fiscal class from PSA PSGC — not household income. */
+  "lgu_income_class",
 ]);
 
 /** The measurement being compared. Count, share, growth, and density are never the same indicator. */
@@ -58,6 +60,7 @@ export const demographicIndicatorSchema = z.enum([
   "employment",
   "daytime_population",
   "urbanization",
+  "lgu_income_class",
 ]);
 
 /** Why an indicator has no usable finding. These are not the same situation. */

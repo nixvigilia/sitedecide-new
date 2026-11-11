@@ -55,6 +55,10 @@ function isRateLimited(error: { code?: string; status?: number }) {
   );
 }
 
+function isSamePassword(error: { code?: string; message: string }) {
+  return error.code === "same_password" || /different from the old password/i.test(error.message);
+}
+
 export async function signInWithPassword(
   _prev: AuthFormState,
   formData: FormData,
@@ -258,7 +262,7 @@ export async function updatePassword(
 
   const supabase = await createClient();
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) {
+  if (error && !isSamePassword(error)) {
     if (isRateLimited(error)) {
       return { status: "error", message: "Too many attempts. Wait a few minutes and try again." };
     }

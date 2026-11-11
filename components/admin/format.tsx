@@ -1,9 +1,11 @@
+import { APP_TIME_ZONE, APP_TIME_ZONE_LABEL } from "@/lib/time";
+
 export function formatTimestamp(value: Date) {
   return `${new Intl.DateTimeFormat("en", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
-  }).format(value)} UTC`;
+    timeZone: APP_TIME_ZONE,
+  }).format(value)} ${APP_TIME_ZONE_LABEL}`;
 }
 
 export function toneClass(value: string) {

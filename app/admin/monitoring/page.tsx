@@ -52,7 +52,7 @@ async function MonitoringOverviewContent({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-primary">Overview</h1>
-          <p className="text-sm text-slate">Counts for the selected window. Rows stay on the server.</p>
+          <p className="text-sm text-slate">Counts for the selected window. Rows stay on the server. Times are Philippine time (PHT).</p>
         </div>
         <div className="flex gap-2">
           {WINDOWS.map((item) => (

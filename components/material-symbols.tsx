@@ -21,6 +21,7 @@ const ICON_NAMES = [
   "compare_arrows",
   "construction",
   "delete",
+  "drag_indicator",
   "description",
   "directions_walk",
   "edit_location",

@@ -20,6 +20,7 @@ export const CATEGORY_LABEL: Record<DemographicCategory, string> = {
   population_growth: "Population growth",
   daytime_population: "Daytime population",
   urbanization: "Residential development",
+  lgu_income_class: "LGU income class",
 };
 
 const LEVEL_LABEL: Record<ResearchGeographyLevel, string> = {
@@ -64,6 +65,7 @@ const UNKNOWN_WITHOUT: Record<DemographicCategory, string> = {
   population_growth: "Population growth",
   daytime_population: "Daytime versus residential population",
   urbanization: "Residential development trends",
+  lgu_income_class: "LGU fiscal income class (not household income)",
 };
 
 /** What the research could not establish, always including the catchment itself. */
@@ -77,9 +79,31 @@ export function remainingUnknowns(research: DemographicsResearch) {
   ];
 }
 
-function formatValue(value: number | null, unit: string | null) {
-  if (value === null) return null;
-  return `${value.toLocaleString("en")}${unit ? ` ${unit}` : ""}`;
+const LEVEL_ORDER: ResearchGeographyLevel[] = [
+  "barangay",
+  "census_tract",
+  "district",
+  "municipality",
+  "city",
+  "county",
+  "province",
+  "state",
+  "region",
+  "country",
+];
+
+function splitValue(value: number | null, unit: string | null) {
+  if (value === null) return { headline: null as string | null, caption: null as string | null };
+  if (unit?.startsWith("PHP")) {
+    return {
+      headline: `₱${value.toLocaleString("en-PH")}`,
+      caption: unit.replace(/^PHP\s*/i, "") || null,
+    };
+  }
+  return {
+    headline: value.toLocaleString("en"),
+    caption: unit,
+  };
 }
 
 /** Researched demographic context. Never a score and never a catchment count. */
@@ -100,9 +124,19 @@ export function PeopleResearch({
   const gaps = (research.gapDetails ?? []).filter((gap) =>
     categories ? categories.some((category) => gap.indicator === category || gap.indicator.toLowerCase().includes(CATEGORY_LABEL[category].toLowerCase())) : true,
   );
+  const groups = LEVEL_ORDER.flatMap((level) => {
+    const named = new Map<string, typeof findings>();
+    for (const finding of findings) {
+      if (finding.geography.level !== level) continue;
+      const bucket = named.get(finding.geography.name) ?? [];
+      bucket.push(finding);
+      named.set(finding.geography.name, bucket);
+    }
+    return [...named.entries()].map(([name, items]) => ({ level, name, items }));
+  });
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded bg-secondary-fixed px-1.5 py-0.5 text-xs font-semibold text-on-secondary-fixed-variant">
           Research-based context
@@ -121,51 +155,68 @@ export function PeopleResearch({
         <p>No usable published figure was confirmed for this part of the research.</p>
       ) : null}
 
-      <ul className="flex flex-col gap-2">
-        {findings.map((finding) => {
-          const source = sourceById.get(finding.sourceIds[0]);
-          const value = formatValue(finding.value, finding.unit);
-          return (
-            <li className="flex flex-col gap-0.5" key={finding.id}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold text-primary">
-                  {CATEGORY_LABEL[finding.category]}
-                  {value ? <span className="ml-1.5 text-sm tabular-nums">{value}</span> : null}
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold",
-                    EVIDENCE[finding.evidence].className,
-                  )}
+      {groups.map((group) => (
+        <section className="flex flex-col gap-1.5" key={`${group.level}-${group.name}`}>
+          <h5 className="text-xs font-semibold tracking-wide text-outline uppercase">
+            {group.name}
+            <span className="ml-1.5 font-medium normal-case tracking-normal">{LEVEL_LABEL[group.level]}</span>
+          </h5>
+          <ul className={cn("grid items-start gap-2", compact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3")}>
+            {group.items.map((finding) => {
+              const source = sourceById.get(finding.sourceIds[0]);
+              const value = splitValue(finding.value, finding.unit);
+              return (
+                <li
+                  className="flex min-w-0 flex-col gap-1 rounded-lg border border-primary/8 bg-surface-container-lowest p-2.5"
+                  key={finding.id}
                 >
-                  {EVIDENCE[finding.evidence].label}
-                </span>
-              </div>
-              <p>{finding.finding}</p>
-              <p className="text-sm text-outline">
-                {LEVEL_LABEL[finding.geography.level]} · {finding.geography.name}
-                {source?.referenceYear ? ` · ${source.referenceYear}` : ""} · {finding.confidence} confidence
-              </p>
-              {source ? (
-                <p className="text-sm text-outline">
-                  Source:{" "}
-                  <a className="underline hover:text-primary" href={source.url} rel="noreferrer" target="_blank">
-                    {source.publisher}
-                  </a>
-                  {source.title ? ` · ${source.title}` : ""}
-                </p>
-              ) : null}
-              {!compact && finding.limitations.length > 0 ? (
-                <ul className="list-disc pl-4 text-sm text-outline">
-                  {finding.limitations.map((limitation) => (
-                    <li key={limitation}>{limitation}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-outline">{CATEGORY_LABEL[finding.category]}</span>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold",
+                        EVIDENCE[finding.evidence].className,
+                      )}
+                    >
+                      {EVIDENCE[finding.evidence].label}
+                    </span>
+                  </div>
+                  {value.headline ? (
+                    <p className="text-lg leading-tight font-semibold text-primary tabular-nums">
+                      {value.headline}
+                      {value.caption ? (
+                        <span className="ml-1 text-xs font-medium text-outline">{value.caption}</span>
+                      ) : null}
+                    </p>
+                  ) : (
+                    <p className="font-semibold text-primary">{finding.finding}</p>
+                  )}
+                  {value.headline && !compact ? <p className="text-sm text-slate">{finding.finding}</p> : null}
+                  <p className="text-xs text-outline">
+                    {source?.referenceYear ? `${source.referenceYear} · ` : ""}
+                    {finding.confidence} confidence
+                    {source ? (
+                      <>
+                        {" · "}
+                        <a className="underline hover:text-primary" href={source.url} rel="noreferrer" target="_blank">
+                          {source.publisher}
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                  {!compact && finding.limitations.length > 0 ? (
+                    <ul className="list-disc pl-4 text-xs text-outline">
+                      {finding.limitations.map((limitation) => (
+                        <li key={limitation}>{limitation}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
 
       {research.contradictions.length > 0 ? (
         <div>
