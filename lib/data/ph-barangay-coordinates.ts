@@ -1,38 +1,10 @@
 import "server-only";
 
-import { readFileSync } from "node:fs";
-
-import { PH_BARANGAYS_JSON_PATH } from "@/lib/ph/paths-app";
 import { prisma } from "@/lib/prisma";
 import type { BarangayRecord } from "@/lib/map/barangays";
 
-type BarangayFile = {
-  censusYear: number;
-  rows: Array<[string, string, string, string, number, number, number]>;
-};
-
-export function loadPhBarangaysFromJson(): { censusYear: number; rows: BarangayRecord[] } {
-  const raw = JSON.parse(readFileSync(PH_BARANGAYS_JSON_PATH, "utf8")) as BarangayFile;
-  return {
-    censusYear: raw.censusYear,
-    rows: raw.rows.map(([psgc, name, city, province, latitude, longitude, population]) => ({
-      psgc,
-      name,
-      city,
-      province,
-      latitude,
-      longitude,
-      population,
-    })),
-  };
-}
-
-function preferDatabase(): boolean {
-  const source = process.env.PH_BARANGAY_SOURCE?.trim().toLowerCase();
-  if (source === "json") return false;
-  if (source === "db") return true;
-  return true;
-}
+const EMPTY_DB_MESSAGE =
+  "Philippine barangay map data is missing in the database (no ph_barangays rows with coordinates). Run pnpm db:seed:ph then pnpm seed:ph:coordinates.";
 
 export async function listPhBarangayMapRecords(): Promise<{ censusYear: number; rows: BarangayRecord[] }> {
   const rows = await prisma.phBarangay.findMany({
@@ -66,15 +38,9 @@ export async function listPhBarangayMapRecords(): Promise<{ censusYear: number; 
   };
 }
 
+/** Barangay centroids and population for map catchment and demographics. */
 export async function loadPhBarangayMapIndex(): Promise<{ censusYear: number; rows: BarangayRecord[] }> {
-  if (!preferDatabase()) return loadPhBarangaysFromJson();
-
-  try {
-    const fromDb = await listPhBarangayMapRecords();
-    if (fromDb.rows.length > 0) return fromDb;
-  } catch {
-    // Fall back when the database is unavailable (e.g. local tests).
-  }
-
-  return loadPhBarangaysFromJson();
+  const fromDb = await listPhBarangayMapRecords();
+  if (fromDb.rows.length === 0) throw new Error(EMPTY_DB_MESSAGE);
+  return fromDb;
 }

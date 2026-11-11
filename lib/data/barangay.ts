@@ -11,8 +11,6 @@ import type { AdminArea } from "@/lib/mapbox/search";
 
 import { loadPhBarangayMapIndex } from "@/lib/data/ph-barangay-coordinates";
 
-export { loadPhBarangaysFromJson } from "@/lib/data/ph-barangay-coordinates";
-
 let cached: { censusYear: number; rows: BarangayRecord[] } | null = null;
 let loadPromise: Promise<{ censusYear: number; rows: BarangayRecord[] }> | null = null;
 
@@ -27,7 +25,13 @@ async function loadPhBarangays() {
   return loadPromise;
 }
 
-/** @deprecated Prefer async helpers; kept for tests with PH_BARANGAY_SOURCE=json. */
+/** Clears the in-memory barangay index (Vitest only). */
+export function resetPhBarangayCacheForTests() {
+  cached = null;
+  loadPromise = null;
+}
+
+/** Warms the barangay index from Postgres. */
 export async function preloadPhBarangays() {
   return loadPhBarangays();
 }

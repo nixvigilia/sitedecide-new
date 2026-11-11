@@ -97,9 +97,6 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
-  outputFileTracingIncludes: {
-    "*": ["./data/ph/ph-barangays.json"],
-  },
   serverExternalPackages: ["@prisma/client", "@prisma/adapter-pg", "pg", "prisma", "unpdf"],
   cacheComponents: true,
   partialPrefetching: true,

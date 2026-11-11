@@ -169,7 +169,7 @@ export function createSiteDecideTools({
 
     researchDemographics: tool({
       description:
-        "Look up demographics for the locked target location. A pin in the United States uses the Census Bureau API. Every other country uses published web pages. Call this whenever the user asks about population or demographics. A stored result is returned only when that same pin already has confirmed figures. An empty or failed lookup is run again. Figures stay at their published geography and never become catchment customers.",
+        "Look up demographics for the locked target location. United States pins use the Census Bureau API. Philippine pins merge PSA geography, population, income, and wages from the database; web pages only fill indicators those tables omit. Other countries use published web pages. Call whenever the user asks about population or demographics. Reuse a stored result for this pin only when it already has confirmed figures. Figures stay at their published geography and never become catchment customers.",
       inputSchema: z.object({
         focus: z
           .string()
