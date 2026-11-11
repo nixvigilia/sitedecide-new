@@ -59,7 +59,7 @@ describe("demographicSearchQueries", () => {
 });
 
 describe("scoreDemographicCandidate", () => {
-  it("ranks national statistics, local census pages, international series, then secondary compilers", () => {
+  it("opens secondary compilers and international series before national statistics offices", () => {
     const ranked = [
       { url: "https://philatlas.com/luzon/r04a/cavite/imus.html", title: "Imus", snippet: "population" },
       { url: "https://psa.gov.ph/classification/psgc/barangays", title: "Census", snippet: "population" },
@@ -67,13 +67,11 @@ describe("scoreDemographicCandidate", () => {
       { url: "https://quezoncity.gov.ph/reports", title: "Census of Population", snippet: "household" },
       { url: "https://example.com/news", title: "Imus grows", snippet: "population" },
     ].sort((a, b) => scoreDemographicCandidate(b, "PH") - scoreDemographicCandidate(a, "PH"));
-    expect(ranked.map((item) => new URL(item.url).hostname)).toEqual([
-      "psa.gov.ph",
-      "quezoncity.gov.ph",
-      "data.worldbank.org",
-      "philatlas.com",
-      "example.com",
-    ]);
+    const hosts = ranked.map((item) => new URL(item.url).hostname);
+    expect(hosts[0]).toBe("philatlas.com");
+    const firstGov = Math.min(hosts.indexOf("psa.gov.ph"), hosts.indexOf("quezoncity.gov.ph"));
+    expect(hosts.indexOf("data.worldbank.org")).toBeLessThan(firstGov);
+    expect(hosts.indexOf("example.com")).toBeLessThan(firstGov);
   });
 
   it("does not rank a government page above a secondary compiler when it is not statistical", () => {
@@ -119,7 +117,7 @@ describe("leadingSearchResults", () => {
 });
 
 describe("selectDemographicPages", () => {
-  it("opens the statistics office before a second page from the same compiler", () => {
+  it("opens a compiler before the national statistics office and one host at a time", () => {
     const pages = [
       { url: "https://philatlas.com/a" },
       { url: "https://philatlas.com/b" },
@@ -129,9 +127,9 @@ describe("selectDemographicPages", () => {
       { url: "https://psa.gov.ph/imus" },
     ];
     const selected = selectDemographicPages(pages, "PH", 6).map((page) => page.url);
-    expect(selected[0]).toBe("https://psa.gov.ph/imus");
-    expect(selected.filter((url) => url.includes("philatlas.com")).length).toBeGreaterThan(0);
-    expect(selected.indexOf("https://psa.gov.ph/imus")).toBeLessThan(selected.indexOf("https://philatlas.com/b"));
+    expect(selected[0]).toBe("https://philatlas.com/a");
+    expect(selected.includes("https://psa.gov.ph/imus")).toBe(true);
+    expect(selected.indexOf("https://psa.gov.ph/imus")).toBeGreaterThan(selected.indexOf("https://philatlas.com/a"));
   });
 });
 

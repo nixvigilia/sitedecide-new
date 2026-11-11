@@ -37,14 +37,20 @@ import { findBusinessCategory } from "@/lib/map/categories";
 import { reverseGeocodeAdmin, type AdminArea } from "@/lib/mapbox/search";
 import { recordApp } from "@/lib/logging/record";
 import { isGovernmentHost } from "@/lib/site-context/developments";
-import { fetchReadableSource, isUnreadableSourceError } from "@/lib/site-context/source-document";
+import {
+  fetchReadableSource,
+  isFetchBlockedError,
+  isUnreadableSourceError,
+} from "@/lib/site-context/source-document";
+import { filterReachableUrls } from "@/lib/site-context/source-probe";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
 import { mergePhBarangayDemographics } from "@/lib/site-context/ph-census";
 import { fetchUsCensusDemographics, hasUsCensusKey } from "@/lib/site-context/us-census";
 
 const MAX_SEARCHES = 3;
 const OPEN_PAGES = 4;
-const PAGE_ATTEMPTS = 8;
+const PAGE_ATTEMPTS = 14;
+const SEARCH_HITS = 10;
 
 /** Kept for callers that only need the place query. Business focus adds at most one supplement. */
 export function publisherSearchQueries(admin: AdminArea | null, siteLabel?: string) {
@@ -234,8 +240,14 @@ function researchPrompt(
 /** Bounded research call, then a page check for every figure before anything is returned. */
 export async function researchDemographics(input: DemographicsResearchInput): Promise<DemographicsResearch> {
   const center = { latitude: input.site.latitude, longitude: input.site.longitude };
-  const warn = (operation: string, error: unknown) =>
-    recordApp({ level: "warn", service: "research.demographics", error, actorId: input.actorId, metadata: { operation } });
+  const warn = (operation: string, error: unknown, extra?: Record<string, unknown>) =>
+    recordApp({
+      level: "warn",
+      service: "research.demographics",
+      error,
+      actorId: input.actorId,
+      metadata: { operation, ...extra },
+    });
 
   let admin: AdminArea | null = null;
   try {
@@ -259,6 +271,23 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       return await finalizeDemographicsResearch(result, input, admin);
     } catch (error) {
       await warn("us-census", error);
+      return await finalizeDemographicsResearch(emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]), input, admin);
+    }
+  }
+
+  if (demographicsSourceForCountry(admin?.countryCode) === "ph-bundled") {
+    const result = emptyResult(input, admin, []);
+    appendPreferredGaps(result, input);
+    try {
+      const finalized = await finalizeDemographicsResearch(result, input, admin);
+      if (finalized.findings.length === 0) {
+        const note =
+          "Philippine census figures could not be matched to this pin in the database. Ensure PSGC geography and barangay coordinates are seeded.";
+        if (!finalized.gaps.some((gap) => gap.includes("could not be matched"))) finalized.gaps.push(note);
+      }
+      return finalized;
+    } catch (error) {
+      await warn("ph-bundled", error);
       return await finalizeDemographicsResearch(emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]), input, admin);
     }
   }
@@ -287,7 +316,7 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       const { results } = await searchWeb(query, { actorId: input.actorId, source: "demographics" });
       seeded.push({
         query,
-        results: results.slice(0, 5).map((result) => ({
+        results: results.slice(0, SEARCH_HITS).map((result) => ({
           title: result.title,
           url: result.url,
           snippet: result.snippet,
@@ -311,7 +340,8 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
     admin?.countryCode,
     PAGE_ATTEMPTS,
   ).map((result) => result.url);
-  const { opened, unreadable } = await openDemographicPages(resultUrls, warn);
+  const reachableUrls = await filterReachableUrls(resultUrls);
+  const { opened, unreadable } = await openDemographicPages(reachableUrls, warn);
 
   if (opened.length === 0) {
     if (unreadable.length) {
@@ -346,24 +376,55 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
   }
 
   const verified = await verifyCandidates(input, admin, candidates, opened);
+  const rejected = verified.gapDetails?.filter((gap) => gap.kind === "no_published" || gap.kind === "unreadable_source").length ?? 0;
+  const verifiedCount = verified.findings.length;
+  const considered = verifiedCount + rejected;
+  if (considered > 0) {
+    await recordApp({
+      level: "info",
+      service: "research.demographics",
+      message: "verified evidence retention",
+      actorId: input.actorId,
+      metadata: {
+        verified: verifiedCount,
+        rejected,
+        retention: verifiedCount / considered,
+      },
+    });
+  }
   addUnreadableGaps(verified, unreadable);
   appendPreferredGaps(verified, input);
   return await finalizeDemographicsResearch(verified, input, admin);
 }
 
+function publisherHost(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
 async function openDemographicPages(
   urls: string[],
-  warn: (operation: string, error: unknown) => Promise<void>,
+  warn: (operation: string, error: unknown, metadata?: Record<string, unknown>) => Promise<void>,
 ) {
   const opened: SourcePage[] = [];
   const unreadable: { url: string; message: string }[] = [];
+  const blockedHosts = new Set<string>();
   for (const url of urls) {
     if (opened.length >= OPEN_PAGES) break;
+    const host = publisherHost(url);
+    if (host && blockedHosts.has(host)) continue;
     try {
       opened.push(await fetchReadableSource(url));
     } catch (error) {
-      await warn("open-page", error);
-      if (isUnreadableSourceError(error)) unreadable.push({ url, message: error.message });
+      await warn("open-page", error, { url });
+      const message = error instanceof Error ? error.message : String(error);
+      if (host && isFetchBlockedError(error)) blockedHosts.add(host);
+      if (isUnreadableSourceError(error) || isFetchBlockedError(error)) {
+        unreadable.push({ url, message });
+      }
     }
   }
   return { opened, unreadable };

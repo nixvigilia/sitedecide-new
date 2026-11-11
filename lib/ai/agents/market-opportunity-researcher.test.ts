@@ -10,6 +10,9 @@ vi.mock("@/lib/ai/web-search", () => ({
   searchWeb: vi.fn(),
 }));
 vi.mock("@/lib/mapbox/search", () => ({ reverseGeocodeAdmin: vi.fn() }));
+vi.mock("@/lib/site-context/source-probe", () => ({
+  filterReachableUrls: vi.fn(async (urls: string[]) => urls),
+}));
 vi.mock("@/lib/site-context/source-document", () => ({ fetchReadableSource: vi.fn() }));
 vi.mock("ai", () => ({
   generateText: vi.fn(),

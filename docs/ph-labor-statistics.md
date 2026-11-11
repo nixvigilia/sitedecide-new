@@ -23,7 +23,7 @@ Maguindanao is skipped: the 2023 FIES table still uses one province, while the Q
 
 ## How the adviser gets them
 
-`researchDemographics` merges these rows from the database for a Philippine pin, together with barangay population and LGU class (`ph_barangays` with coordinates from `pnpm seed:ph:coordinates`; no `data/ph` reads in production). The model does not query Postgres. Web search is only for indicators the tables do not cover (age, poverty, unemployment, and similar). Those searches are not limited to `site:psa.gov.ph`.
+`researchDemographics` loads these rows from the database for a Philippine pin, together with barangay population and LGU class (`ph_barangays` with coordinates from `pnpm seed:ph:coordinates`; no `data/ph` reads in production). The model does not query Postgres. No web pages are fetched for Philippine pins; gaps list indicators the tables do not cover (age, poverty, unemployment, and similar).
 
 Load after PSGC geography exists:
 

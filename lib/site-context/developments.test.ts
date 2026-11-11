@@ -88,4 +88,13 @@ describe("parseSourceHtml", () => {
     expect(page.text).toContain("the riverside mall opens in 2028.");
     expect(page.text).not.toContain("hidden project");
   });
+
+  it("keeps census table numbers with strip tags instead of article extraction", () => {
+    const page = parseSourceHtml(
+      `<html><body><table><tr><td>Manchester population census</td><td>552000</td></tr></table></body></html>`,
+      new URL("https://stats.example/census"),
+    );
+    expect(page.extractionMethod).toBe("strip_tags");
+    expect(page.text).toContain("552000");
+  });
 });
