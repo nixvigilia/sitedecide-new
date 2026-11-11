@@ -18,13 +18,13 @@ export function EmptyState({
   const prompts = guidedPrompts(businessCategory);
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 px-4 py-10 text-center sm:py-14">
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-5 px-4 py-6 text-center sm:gap-6 sm:py-14">
       <div className="inline-flex items-center gap-2 rounded-full bg-[#e8eeff] px-4 py-1 text-[11px] leading-[14px] font-bold tracking-[0.06em] text-[#1d3bbd]">
         <span className="size-2 rounded-full bg-[#3b66f5]" />
         Lock a site first
       </div>
       <div className="flex max-w-lg flex-col gap-2">
-        <h1 className="text-[28px] leading-9 font-bold tracking-tight text-[#0f172a] sm:text-[36px] sm:leading-[44px]">
+        <h1 className="text-[22px] leading-7 font-bold tracking-tight text-[#0f172a] sm:text-[36px] sm:leading-[44px]">
           What are you thinking of opening?
         </h1>
         <p className="text-[15px] leading-[24px] text-[#475569]">{detail}</p>

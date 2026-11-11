@@ -1,14 +1,16 @@
 import { operatingModelNote, type OperatingModel } from "@/lib/assessment/operating-model";
 import { directCompetitorIds } from "@/lib/assessment/templates";
+import { findBarangaysInCatchment } from "@/lib/data/barangay";
+import { formatBarangayCatchmentLine } from "@/lib/map/barangays";
 import { findBusinessCategory } from "@/lib/map/categories";
 import { isochroneProfileLabel, type MapView } from "@/lib/map/schema";
 
 /** Compact, data-only snapshot of the map the user is looking at. */
-export function formatMapContext(
+export async function formatMapContext(
   view: MapView,
   businessCategoryId?: string | null,
   operatingModel?: OperatingModel | null,
-): string {
+): Promise<string> {
   const site = view.markers.find((marker) => marker.kind === "site");
   const business = findBusinessCategory(businessCategoryId);
   const lines = [
@@ -21,7 +23,8 @@ export function formatMapContext(
     operatingModel ? `Operating model: ${operatingModelNote(operatingModel)}` : null,
     `Center: ${view.center.latitude}, ${view.center.longitude} at zoom ${view.zoom}`,
     view.isochrone ? `Reachability: ${formatIsochrone(view)}` : null,
-    view.radiusMeters && !view.isochrone ? `Catchment radius: ${view.radiusMeters} m` : null,
+    view.radiusMeters ? `Catchment radius: ${view.radiusMeters} m` : null,
+    view.radiusMeters ? await barangayCatchmentLine(view) : null,
     view.markers.length === 0
       ? "Markers: none"
       : [
@@ -37,6 +40,13 @@ export function formatMapContext(
   ];
 
   return lines.filter(Boolean).join("\n");
+}
+
+async function barangayCatchmentLine(view: MapView) {
+  if (!view.radiusMeters) return null;
+  const summary = await findBarangaysInCatchment(view.center, view.radiusMeters);
+  if (summary.count === 0) return null;
+  return formatBarangayCatchmentLine(summary);
 }
 
 function formatIsochrone(view: MapView) {

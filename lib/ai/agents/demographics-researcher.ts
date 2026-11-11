@@ -10,8 +10,8 @@ import {
   demographicFocus,
   demographicSearchQueries,
   demographicSourceTier,
-  leadingSearchResults,
   pageStatesOfficialStatistic,
+  selectDemographicPages,
 } from "@/lib/ai/agents/demographic-coverage";
 import { nationalStatisticsHosts, secondaryPublisherHosts } from "@/lib/ai/demographic-publishers";
 import { getChatModel } from "@/lib/ai/models";
@@ -39,6 +39,7 @@ import { recordApp } from "@/lib/logging/record";
 import { isGovernmentHost } from "@/lib/site-context/developments";
 import { fetchReadableSource, isUnreadableSourceError } from "@/lib/site-context/source-document";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
+import { mergePhBarangayDemographics } from "@/lib/site-context/ph-census";
 import { fetchUsCensusDemographics, hasUsCensusKey } from "@/lib/site-context/us-census";
 
 const MAX_SEARCHES = 3;
@@ -68,7 +69,7 @@ Indicators, where the excerpts publish them: total population, household populat
 
 When the prompt lists indicators to prefer, report those first if an excerpt states them. Then report other published indicators. If a preferred indicator is absent, add one notFound entry. Do not invent it, and do not treat any figure as purchasing power, foot traffic, or customer demand.
 
-Prefer a smaller area (barangay, district, municipality) before the city, then the province, state, region, or country. Prefer the publication that states the figure: the national statistics agency or census authority, then an official local or regional statistical publication, then an international statistical organization, then a secondary compiler. A government domain is not enough by itself. A news article that only repeats another office's number is a lead, not the source.
+Prefer a smaller area (barangay, district, municipality) before the city, then the province, state, region, or country. Prefer the publication that states the figure: the national statistics agency or census authority, then another government office that publishes the figure, then an official local or regional statistical publication, then an international statistical organization, then a secondary compiler. A government domain is not enough by itself. A news article that only repeats another office's number is a lead, not the source. An opened compiler article is a source when the excerpt states the figure. Name the government office that article credits as the publisher, and use the compiler page URL.
 
 Rules:
 - Report only what an opened excerpt states. Never invent, round, or combine figures into a new number. A search snippet is not proof.
@@ -157,6 +158,17 @@ function emptyResult(
   };
 }
 
+async function finalizeDemographicsResearch(
+  research: DemographicsResearch,
+  input: DemographicsResearchInput,
+  admin: AdminArea | null,
+) {
+  if (admin?.countryCode === "PH") {
+    await mergePhBarangayDemographics(research, input.site, admin, input.site.label);
+  }
+  return research;
+}
+
 function researchPrompt(
   input: DemographicsResearchInput,
   admin: AdminArea | null,
@@ -201,9 +213,9 @@ function researchPrompt(
     admin?.names.length ? `Administrative areas, most specific first: ${admin.names.join(", ")}` : null,
     admin?.country ? `Country: ${admin.country}${admin.countryCode ? ` (${admin.countryCode})` : ""}` : null,
     national.length
-      ? `National statistics hosts to prefer: ${national.join(", ")}`
+      ? `National statistics hosts to prefer when a page from that host was opened: ${national.join(", ")}. Do not treat an unreadable page from that host as proof that nothing was published.`
       : "No national statistics host is preselected for this country. Prefer an official statistical publication over a secondary compiler.",
-    `Secondary compilers, use only when an official publication is not among the opened pages: ${secondaryPublisherHosts(admin?.countryCode).join(", ")}`,
+    `Secondary compilers to read when their pages are opened: ${secondaryPublisherHosts(admin?.countryCode).join(", ")}`,
     business ? `Business type: ${business.label}` : null,
     input.purchase
       ? `How customers buy: ${input.purchase}. Use figures as context for that channel. Do not turn population into customers.`
@@ -244,15 +256,19 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       result.findings = census?.findings ?? [];
       result.sources = census?.sources ?? [];
       appendPreferredGaps(result, input);
-      return result;
+      return await finalizeDemographicsResearch(result, input, admin);
     } catch (error) {
       await warn("us-census", error);
-      return emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]);
+      return await finalizeDemographicsResearch(emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]), input, admin);
     }
   }
 
   if (!hasDeepSeekSearch()) {
-    return emptyResult(input, admin, ["Published statistics could not be looked up for this session."]);
+    return await finalizeDemographicsResearch(
+      emptyResult(input, admin, ["Published statistics could not be looked up for this session."]),
+      input,
+      admin,
+    );
   }
 
   const queries = demographicSearchQueries({
@@ -285,19 +301,28 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
   }
 
   if (searches > 0 && searchFailures === searches) {
-    return emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]);
+    const failed = emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]);
+    appendPreferredGaps(failed, input);
+    return await finalizeDemographicsResearch(failed, input, admin);
   }
 
-  const resultUrls = leadingSearchResults(seeded, PAGE_ATTEMPTS).map((result) => result.url);
+  const resultUrls = selectDemographicPages(
+    seeded.flatMap((search) => search.results),
+    admin?.countryCode,
+    PAGE_ATTEMPTS,
+  ).map((result) => result.url);
   const { opened, unreadable } = await openDemographicPages(resultUrls, warn);
 
   if (opened.length === 0) {
     if (unreadable.length) {
       const missed = emptyResult(input, admin, [], []);
       addUnreadableGaps(missed, unreadable);
-      return missed;
+      appendPreferredGaps(missed, input);
+      return await finalizeDemographicsResearch(missed, input, admin);
     }
-    return emptyResult(input, admin, [PAGES_NOT_OPENED]);
+    const blocked = emptyResult(input, admin, [PAGES_NOT_OPENED]);
+    appendPreferredGaps(blocked, input);
+    return await finalizeDemographicsResearch(blocked, input, admin);
   }
 
   const excerpts = opened.map((page) => ({
@@ -314,14 +339,16 @@ export async function researchDemographics(input: DemographicsResearchInput): Pr
       candidates = await extractDemographicCandidates(input, admin, seeded, excerpts, unreadable);
     } catch (retryError) {
       await warn("generate-retry", retryError);
-      return emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]);
+      const failed = emptyResult(input, admin, [DEMOGRAPHICS_LOOKUP_FAILED]);
+      appendPreferredGaps(failed, input);
+      return await finalizeDemographicsResearch(failed, input, admin);
     }
   }
 
   const verified = await verifyCandidates(input, admin, candidates, opened);
   addUnreadableGaps(verified, unreadable);
   appendPreferredGaps(verified, input);
-  return verified;
+  return await finalizeDemographicsResearch(verified, input, admin);
 }
 
 async function openDemographicPages(

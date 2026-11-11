@@ -2,15 +2,17 @@
 
 import "mapbox-gl/dist/mapbox-gl.css";
 
-import type { GeoJSONSource, Map as MapboxMap, Marker } from "mapbox-gl";
+import type { GeoJSONSource, Map as MapboxMap, MapMouseEvent, Marker } from "mapbox-gl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { loadIsochrone, lookupPlace, searchNearbyEstablishments } from "@/app/actions/map";
+import { loadBarangaysInCatchment, loadIsochrone, lookupPlace, searchNearbyEstablishments } from "@/app/actions/map";
 import { sampleQuestions } from "@/lib/assessment/templates";
+import { BarangayPanel } from "@/components/map/barangay-panel";
 import { MapControls } from "@/components/map/map-controls";
 import { MapLegend } from "@/components/map/map-legend";
 import { NearbyCategoryPicker } from "@/components/map/nearby-category-picker";
 import { loadMapboxGl } from "@/lib/mapbox/client";
+import type { BarangayCatchment } from "@/lib/map/barangays";
 import type { MarkerColors } from "@/lib/map/marker-colors";
 import { contourColorExpression, DEFAULT_MARKER_COLORS } from "@/lib/map/marker-colors";
 import {
@@ -22,6 +24,8 @@ import {
   type MapMarker,
   type MapView,
 } from "@/lib/map/schema";
+import type { IsoCountryCode } from "@/lib/map/countries";
+import { formatDistance } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const MAP_STYLE = "mapbox://styles/mapbox/standard";
@@ -40,6 +44,12 @@ type LightPreset = (typeof LIGHT_PRESETS)[number]["id"];
 const VIEW_3D_MIN_ZOOM = 17;
 const RADIUS_SOURCE = "sitedecide-radius";
 const ISO_SOURCE = "sitedecide-isochrone";
+const BARANGAY_SOURCE = "sitedecide-barangays";
+type OverlayCollection = {
+  features: Array<{ geometry?: { type: string; coordinates: unknown } | null }>;
+};
+
+const populationFormat = new Intl.NumberFormat("en");
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 
 type AnalysisMapProps = {
@@ -56,6 +66,7 @@ type AnalysisMapProps = {
   onViewChange?: (view: MapView) => void;
   onMarkerColorChange?: (group: string, color: string) => void;
   onContourColorChange?: (minute: number, color: string) => void;
+  searchCountry?: IsoCountryCode | null;
 };
 
 export function AnalysisMap({
@@ -70,6 +81,7 @@ export function AnalysisMap({
   onViewChange,
   onMarkerColorChange,
   onContourColorChange,
+  searchCountry = null,
 }: AnalysisMapProps) {
   const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -91,6 +103,7 @@ export function AnalysisMap({
   const [is3DView, setIs3DView] = useState(false);
   const [lightPreset, setLightPreset] = useState<LightPreset>("day");
   const [questionsOpen, setQuestionsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(true);
   const [categoryStatus, setCategoryStatus] = useState<string | null>(null);
   const [categoryBusy, setCategoryBusy] = useState(false);
   const questionsRef = useRef<HTMLDivElement>(null);
@@ -98,6 +111,15 @@ export function AnalysisMap({
   const lightPresetRef = useRef<LightPreset>("day");
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
+  const [barangaysOpen, setBarangaysOpen] = useState(false);
+  const [barangayColor, setBarangayColor] = useState("#1e2b4d");
+  const [barangayNamesHidden, setBarangayNamesHidden] = useState(false);
+  const [barangayResult, setBarangayResult] = useState<{
+    key: string;
+    summary: BarangayCatchment | null;
+    failed: boolean;
+  } | null>(null);
+  const isoCollectionRef = useRef<OverlayCollection | null>(null);
   const requestKey = view.isochrone
     ? `${view.center.latitude},${view.center.longitude},${view.isochrone.profile},${view.isochrone.contoursMinutes.join(",")}`
     : null;
@@ -128,7 +150,9 @@ export function AnalysisMap({
       .catch(() => undefined);
   }, []);
   const moveSitePinRef = useRef(moveSitePin);
-  moveSitePinRef.current = moveSitePin;
+  useEffect(() => {
+    moveSitePinRef.current = moveSitePin;
+  }, [moveSitePin]);
 
   const updateIsochrone = useCallback((isochrone: Isochrone | null) => {
     const notify = onViewChangeRef.current;
@@ -141,7 +165,6 @@ export function AnalysisMap({
       return;
     }
     const next: MapView = { ...current, isochrone };
-    delete next.radiusMeters;
     if (current.markers.some((marker) => marker.kind === "site")) {
       notify(next);
       return;
@@ -156,6 +179,18 @@ export function AnalysisMap({
         );
       })
       .catch(() => undefined);
+  }, []);
+
+  const updateRadius = useCallback((radiusMeters: number | null) => {
+    const notify = onViewChangeRef.current;
+    if (!notify || editsLockedRef.current) return;
+    const current = viewRef.current;
+    const next: MapView = { ...current };
+    if (radiusMeters == null) {
+      delete next.radiusMeters;
+      setBarangaysOpen(false);
+    } else next.radiusMeters = radiusMeters;
+    notify(next);
   }, []);
 
   const patchMarkers = useCallback((next: MapMarker[], focus?: MapView["focus"]) => {
@@ -328,6 +363,37 @@ export function AnalysisMap({
             "line-width": 1.5,
           },
         });
+        map.addSource(BARANGAY_SOURCE, { type: "geojson", data: EMPTY });
+        map.addLayer({
+          id: `${BARANGAY_SOURCE}-circle`,
+          type: "circle",
+          source: BARANGAY_SOURCE,
+          paint: {
+            "circle-radius": 4,
+            "circle-color": "#1e2b4d",
+            "circle-stroke-width": 1,
+            "circle-stroke-color": "#ffffff",
+          },
+        });
+        map.addLayer({
+          id: `${BARANGAY_SOURCE}-label`,
+          type: "symbol",
+          source: BARANGAY_SOURCE,
+          layout: {
+            "text-field": ["get", "name"],
+            "text-font": ["DIN Pro Medium", "Arial Unicode MS Regular"],
+            "text-size": 11,
+            "text-offset": [0, 0.9],
+            "text-anchor": "top",
+            "text-allow-overlap": false,
+            "text-optional": true,
+          },
+          paint: {
+            "text-color": "#1e2b4d",
+            "text-halo-color": "#ffffff",
+            "text-halo-width": 1.2,
+          },
+        });
         applyLightPreset(map, lightPresetRef.current);
         map.on("style.load", () => {
           if (!cancelled && map) applyLightPreset(map, lightPresetRef.current);
@@ -435,17 +501,11 @@ export function AnalysisMap({
       const isSite = item.kind === "site";
       const color = markerColor(item, markerColors);
       const popup = new mapboxgl.Popup({ offset: isSite ? 24 : 16, closeButton: true, closeOnClick: true }).setDOMContent(
-        editsLocked
-          ? markerLabel(item.label)
-          : markerNameEditor(item, {
-              onRename: (label) => renameMarker(item, label),
-              onRemove: isSite ? undefined : () => removeMarker(item),
-            }),
+        markerDetails(item, {
+          onRename: editsLocked ? undefined : (label) => renameMarker(item, label),
+          onRemove: editsLocked || isSite ? undefined : () => removeMarker(item),
+        }),
       );
-      popup.on("open", () => {
-        const field = popup.getElement()?.querySelector("input");
-        if (field instanceof HTMLInputElement) field.select();
-      });
       const marker = new mapboxgl.Marker(
         !hiddenNameKeys.includes(markerGroupKey(item))
           ? { element: namedMarkerElement(color, item.label, isSite), anchor: "center" }
@@ -455,7 +515,7 @@ export function AnalysisMap({
         .setPopup(popup)
         .addTo(map);
       marker.getElement().style.zIndex = isSite ? "4" : "1";
-      if (onViewChangeRef.current && !editsLocked) {
+      if (isSite && onViewChangeRef.current && !editsLocked) {
         marker.setDraggable(true);
         marker.on("dragend", () => {
           const { lng, lat } = marker.getLngLat();
@@ -467,7 +527,7 @@ export function AnalysisMap({
       return marker;
     });
 
-    const showRadius = Boolean(view.radiusMeters) && !view.isochrone;
+    const showRadius = Boolean(view.radiusMeters);
     map.getSource<GeoJSONSource>(RADIUS_SOURCE)?.setData({
       type: "FeatureCollection",
       features: showRadius && view.radiusMeters ? [circlePolygon(view.center, view.radiusMeters)] : [],
@@ -546,11 +606,13 @@ export function AnalysisMap({
     if (!source) return;
     if (!spec || !requestKey) {
       source.setData(EMPTY);
+      isoCollectionRef.current = null;
       return;
     }
 
     const requestId = ++isoRequestRef.current;
     let cancelled = false;
+    isoCollectionRef.current = null;
     current.map.flyTo({
       center: [view.center.longitude, view.center.latitude],
       duration: 700,
@@ -570,14 +632,7 @@ export function AnalysisMap({
           return;
         }
         source.setData(collection as Parameters<GeoJSONSource["setData"]>[0]);
-        const bounds = new current.mapboxgl.LngLatBounds();
-        let hasPoint = false;
-        for (const feature of collection.features) {
-          if (extendBounds(bounds, feature.geometry)) hasPoint = true;
-        }
-        if (hasPoint) {
-          current.map.fitBounds(bounds, { padding: 72, maxZoom: 14, duration: 800 });
-        }
+        isoCollectionRef.current = collection;
         setSettledKey(requestKey);
       })
       .catch(() => {
@@ -602,6 +657,130 @@ export function AnalysisMap({
     map.setPaintProperty(`${ISO_SOURCE}-line`, "line-color", expression);
   }, [contourColors, isReady, view.isochrone?.contoursMinutes]);
 
+  useEffect(() => {
+    const current = mapRef.current;
+    if (!isReady || !current || !view.isochrone || settledKey !== requestKey) return;
+    const collection = isoCollectionRef.current;
+    if (!collection) return;
+    fitOverlays(current.map, current.mapboxgl, collection, view.center, view.radiusMeters);
+  }, [isReady, requestKey, settledKey, view.center, view.isochrone, view.radiusMeters]);
+
+  const barangayKey =
+    searchCountry === "PH" && view.radiusMeters
+      ? `${view.center.latitude},${view.center.longitude},${view.radiusMeters}`
+      : null;
+
+  useEffect(() => {
+    if (!barangayKey || !view.radiusMeters) return;
+    let cancelled = false;
+    const radiusMeters = view.radiusMeters;
+    void loadBarangaysInCatchment({
+      latitude: view.center.latitude,
+      longitude: view.center.longitude,
+      radiusMeters,
+    })
+      .then((result) => {
+        if (cancelled) return;
+        setBarangayResult({ key: barangayKey, summary: result, failed: result == null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBarangayResult({ key: barangayKey, summary: null, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [barangayKey, view.center.latitude, view.center.longitude, view.radiusMeters]);
+
+  const barangayReady = barangayResult?.key === barangayKey ? barangayResult : null;
+  const barangaySummary = barangayKey ? (barangayReady?.summary ?? null) : null;
+  const barangayFailed = Boolean(barangayKey && barangayReady?.failed);
+  const barangayLoading = Boolean(barangayKey) && !barangayReady;
+
+  useEffect(() => {
+    const map = mapRef.current?.map;
+    if (!isReady || !map) return;
+    const source = map.getSource<GeoJSONSource>(BARANGAY_SOURCE);
+    if (!source) return;
+    const features =
+      searchCountry === "PH" && barangaySummary
+        ? barangaySummary.barangays.map((barangay) => ({
+            type: "Feature" as const,
+            properties: {
+              name: barangay.name,
+              city: barangay.city,
+              province: barangay.province,
+              population: barangay.population,
+              distanceMeters: barangay.distanceMeters,
+              censusYear: barangaySummary.censusYear,
+            },
+            geometry: { type: "Point" as const, coordinates: [barangay.longitude, barangay.latitude] },
+          }))
+        : [];
+    source.setData({ type: "FeatureCollection", features });
+  }, [barangaySummary, isReady, searchCountry]);
+
+  useEffect(() => {
+    const current = mapRef.current;
+    if (!isReady || !current) return;
+    const { map, mapboxgl } = current;
+    const layer = `${BARANGAY_SOURCE}-circle`;
+    if (!map.getLayer(layer)) return;
+
+    const showDetails = (event: MapMouseEvent) => {
+      const feature = event.features?.[0];
+      const raw = feature && "properties" in feature ? feature.properties : undefined;
+      if (!raw || typeof raw !== "object") return;
+      const properties = raw as Record<string, unknown>;
+      if (typeof properties.name !== "string") return;
+      const coordinates = event.lngLat;
+      const population = Number(properties.population);
+      const distance = Number(properties.distanceMeters);
+      const censusYear = Number(properties.censusYear);
+      const place = [properties.city, properties.province].filter((part) => typeof part === "string" && part).join(", ");
+      new mapboxgl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
+        .setLngLat(coordinates)
+        .setDOMContent(
+          placeDetails({
+            title: properties.name,
+            lines: [
+              place || "Barangay",
+              Number.isFinite(population) ? `Population ${populationFormat.format(population)}` : "",
+              Number.isFinite(censusYear) ? `Census ${censusYear}` : "",
+              Number.isFinite(distance) ? formatDistance(distance) + " from the site" : "",
+            ],
+          }),
+        )
+        .addTo(map);
+    };
+    const pointCursor = () => {
+      map.getCanvas().style.cursor = "pointer";
+    };
+    const clearCursor = () => {
+      map.getCanvas().style.cursor = "";
+    };
+    map.on("click", layer, showDetails);
+    map.on("mouseenter", layer, pointCursor);
+    map.on("mouseleave", layer, clearCursor);
+    return () => {
+      map.off("click", layer, showDetails);
+      map.off("mouseenter", layer, pointCursor);
+      map.off("mouseleave", layer, clearCursor);
+    };
+  }, [isReady]);
+
+  useEffect(() => {
+    const map = mapRef.current?.map;
+    if (!isReady || !map?.getLayer(`${BARANGAY_SOURCE}-circle`)) return;
+    map.setPaintProperty(`${BARANGAY_SOURCE}-circle`, "circle-color", barangayColor);
+    map.setPaintProperty(`${BARANGAY_SOURCE}-label`, "text-color", barangayColor);
+    map.setLayoutProperty(
+      `${BARANGAY_SOURCE}-label`,
+      "visibility",
+      barangayNamesHidden ? "none" : "visible",
+    );
+  }, [barangayColor, barangayNamesHidden, isReady]);
+
   if (!token) {
     return (
       <div className={cn("flex items-center justify-center bg-surface-container-low p-6 text-center text-xs text-slate", className)}>
@@ -620,7 +799,7 @@ export function AnalysisMap({
         />
       ) : null}
       {onViewChange ? (
-        <div className="absolute top-3 left-3 z-10 flex w-[min(16rem,calc(100%-4.5rem))] flex-col gap-2">
+          <div className="absolute top-3 left-3 z-10 flex w-[min(19rem,calc(100%-4.5rem))] flex-col gap-2">
           {editsLocked ? (
             <div
               className="flex items-center gap-2 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-2 text-[11px] font-semibold text-primary shadow-level-1"
@@ -630,11 +809,40 @@ export function AnalysisMap({
               Updating the map. Editing is paused until this reply finishes.
             </div>
           ) : null}
+          {isLoading || barangayLoading ? (
+            <div
+              className="flex items-center gap-2 rounded-lg border border-primary/10 bg-white/95 px-2.5 py-2 text-[11px] font-semibold text-primary shadow-level-1"
+              role="status"
+            >
+              <span className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-primary/20 border-t-primary" />
+              {isLoading && barangayLoading
+                ? "Loading the travel-time area and barangays…"
+                : isLoading
+                  ? "Loading the travel-time area…"
+                  : "Loading barangays in this catchment…"}
+            </div>
+          ) : null}
+          <button
+            aria-expanded={toolsOpen}
+            className="flex w-fit items-center gap-1 rounded-lg border border-primary/10 bg-white/95 px-2 py-1 text-[11px] font-semibold text-primary shadow-level-1 backdrop-blur hover:bg-surface-container-low"
+            onClick={() => setToolsOpen((open) => !open)}
+            type="button"
+          >
+            <span className="material-symbols-outlined text-[16px]">
+              {toolsOpen ? "expand_less" : "expand_more"}
+            </span>
+            {toolsOpen ? "Hide map tools" : "Show map tools"}
+          </button>
+          {toolsOpen ? (
           <div className={cn("flex flex-col gap-2", editsLocked && "pointer-events-none opacity-45")}>
             <MapControls
+              barangaysOpen={barangaysOpen}
+              countryIsPhilippines={searchCountry === "PH"}
               disabled={editsLocked}
               isLoading={isLoading}
               onIsochroneChange={updateIsochrone}
+              onRadiusChange={updateRadius}
+              onToggleBarangays={() => setBarangaysOpen((open) => !open)}
               view={view}
             />
             <NearbyCategoryPicker
@@ -644,6 +852,18 @@ export function AnalysisMap({
               status={categoryStatus}
             />
             <MapLegend
+              barangay={
+                searchCountry === "PH" && view.radiusMeters && barangaySummary
+                  ? {
+                      color: barangayColor,
+                      namesHidden: barangayNamesHidden,
+                      onColorChange: editsLocked ? undefined : setBarangayColor,
+                      onToggleNames: editsLocked
+                        ? undefined
+                        : () => setBarangayNamesHidden((hidden) => !hidden),
+                    }
+                  : null
+              }
               colors={markerColors}
               contourColors={contourColors}
               hiddenNameKeys={hiddenNameKeys}
@@ -651,6 +871,7 @@ export function AnalysisMap({
               onContourColorChange={editsLocked ? undefined : onContourColorChange}
               onRemoveContour={editsLocked ? undefined : removeContour}
               onRemoveKind={editsLocked ? undefined : removeMarkerKind}
+              onRemoveRadius={editsLocked ? undefined : () => updateRadius(null)}
               onRenameGroup={editsLocked ? undefined : renameGroup}
               onToggleNames={
                 editsLocked
@@ -663,7 +884,24 @@ export function AnalysisMap({
               view={view}
             />
           </div>
+          ) : null}
         </div>
+      ) : null}
+      {barangaysOpen && searchCountry === "PH" && view.radiusMeters ? (
+        <BarangayPanel
+          className="absolute top-14 right-3 z-10"
+          failed={barangayFailed}
+          isLoading={barangayLoading}
+          onClose={() => setBarangaysOpen(false)}
+          onSelect={(latitude, longitude) => {
+            mapRef.current?.map.flyTo({
+              center: [longitude, latitude],
+              zoom: Math.max(mapRef.current.map.getZoom(), 15),
+              duration: 700,
+            });
+          }}
+          summary={barangaySummary}
+        />
       ) : null}
       {isReady ? (
         <div className="absolute right-3 bottom-8 z-10 flex flex-col items-end gap-2">
@@ -709,7 +947,7 @@ export function AnalysisMap({
           {onAsk ? (
             <div className="relative" ref={questionsRef}>
               {questionsOpen ? (
-                <div className="absolute right-0 bottom-full mb-2 flex h-[min(36rem,calc(100dvh-8rem))] w-80 flex-col overflow-hidden rounded-lg border border-primary/10 bg-white/95 shadow-level-2 backdrop-blur">
+                <div className="absolute right-0 bottom-full mb-2 flex h-[min(36rem,calc(100dvh-12rem))] w-[min(20rem,calc(100vw-3rem))] flex-col overflow-hidden rounded-lg border border-primary/10 bg-white/95 shadow-level-2 backdrop-blur">
                   <p className="shrink-0 border-b border-primary/8 px-3 py-2 text-[10px] font-semibold tracking-widest text-outline uppercase">
                     Sample questions
                   </p>
@@ -767,79 +1005,121 @@ function sameMarker(a: MapMarker, b: MapMarker) {
   );
 }
 
-function markerLabel(label: string) {
-  const text = document.createElement("p");
-  text.textContent = label;
-  text.style.margin = "0";
-  text.style.maxWidth = "200px";
-  text.style.fontSize = "12px";
-  text.style.fontWeight = "600";
-  text.style.color = "#1e2b4d";
-  return text;
+function markerDetails(
+  item: MapMarker,
+  actions: { onRename?: (label: string) => void; onRemove?: () => void },
+) {
+  const kind =
+    item.kind === "site" ? "Candidate site" : item.group?.trim() || (item.kind === "competitor" ? "Competitor" : "Nearby place");
+  const root = placeDetails({
+    title: item.label,
+    lines: [kind, `${item.latitude.toFixed(5)}, ${item.longitude.toFixed(5)}`],
+  });
+  if (actions.onRename || actions.onRemove) {
+    const actionsRow = document.createElement("div");
+    actionsRow.style.display = "flex";
+    actionsRow.style.gap = "8px";
+    actionsRow.style.marginTop = "8px";
+    if (actions.onRename) {
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.textContent = "Rename";
+      styleQuietButton(rename);
+      rename.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const input = document.createElement("input");
+        input.value = item.label;
+        input.maxLength = 120;
+        input.setAttribute("aria-label", "Place name");
+        input.style.width = "100%";
+        input.style.marginTop = "6px";
+        input.style.border = "1px solid rgba(30, 43, 77, 0.2)";
+        input.style.borderRadius = "6px";
+        input.style.padding = "4px 6px";
+        input.style.fontSize = "12px";
+        input.addEventListener("keydown", (keyEvent) => {
+          keyEvent.stopPropagation();
+          if (keyEvent.key === "Enter") {
+            keyEvent.preventDefault();
+            actions.onRename?.(input.value);
+          }
+        });
+        input.addEventListener("blur", () => actions.onRename?.(input.value));
+        actionsRow.replaceWith(input);
+        input.focus();
+        input.select();
+      });
+      actionsRow.append(rename);
+    }
+    if (actions.onRemove) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      styleQuietButton(remove);
+      remove.addEventListener("click", (event) => {
+        event.preventDefault();
+        actions.onRemove?.();
+      });
+      actionsRow.append(remove);
+    }
+    root.append(actionsRow);
+  }
+  return root;
 }
 
-function markerNameEditor(
-  item: MapMarker,
-  actions: { onRename: (label: string) => void; onRemove?: () => void },
-) {
-  const form = document.createElement("form");
-  form.style.display = "flex";
-  form.style.alignItems = "center";
-  form.style.gap = "6px";
-  form.style.minWidth = "160px";
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    actions.onRename(input.value);
-  });
-
-  const input = document.createElement("input");
-  input.value = item.label;
-  input.maxLength = 120;
-  input.setAttribute("aria-label", "Place name");
-  input.style.flex = "1";
-  input.style.minWidth = "0";
-  input.style.border = "1px solid rgba(30, 43, 77, 0.2)";
-  input.style.borderRadius = "6px";
-  input.style.padding = "4px 6px";
-  input.style.fontSize = "12px";
-  input.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-  });
-  input.addEventListener("blur", () => actions.onRename(input.value));
-  form.append(input);
-
-  if (actions.onRemove) {
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = "Remove";
-    remove.style.border = "0";
-    remove.style.background = "transparent";
-    remove.style.color = "#1e2b4d";
-    remove.style.fontSize = "11px";
-    remove.style.fontWeight = "600";
-    remove.style.cursor = "pointer";
-    remove.addEventListener("click", (event) => {
-      event.preventDefault();
-      actions.onRemove?.();
-    });
-    form.append(remove);
+function placeDetails({ title, lines }: { title: string; lines: string[] }) {
+  const root = document.createElement("div");
+  root.style.minWidth = "160px";
+  root.style.maxWidth = "220px";
+  const heading = document.createElement("p");
+  heading.textContent = title;
+  heading.style.margin = "0";
+  heading.style.fontSize = "13px";
+  heading.style.fontWeight = "700";
+  heading.style.color = "#1e2b4d";
+  root.append(heading);
+  for (const line of lines) {
+    if (!line) continue;
+    const row = document.createElement("p");
+    row.textContent = line;
+    row.style.margin = "4px 0 0";
+    row.style.fontSize = "11px";
+    row.style.lineHeight = "1.35";
+    row.style.color = "#475569";
+    root.append(row);
   }
+  return root;
+}
 
-  return form;
+function styleQuietButton(button: HTMLButtonElement) {
+  button.style.border = "0";
+  button.style.background = "transparent";
+  button.style.padding = "0";
+  button.style.color = "#1e2b4d";
+  button.style.fontSize = "11px";
+  button.style.fontWeight = "600";
+  button.style.cursor = "pointer";
 }
 
 function namedMarkerElement(color: string, label: string, prominent: boolean) {
-  const root = document.createElement("div");
-  root.style.position = "relative";
-  root.style.width = "0";
-  root.style.height = "0";
+  const size = prominent ? 22 : 14;
+  const root = document.createElement("button");
+  root.type = "button";
+  root.setAttribute("aria-label", label);
+  root.style.position = "absolute";
+  root.style.width = `${size}px`;
+  root.style.height = `${size}px`;
+  root.style.padding = "0";
+  root.style.border = "0";
+  root.style.background = "transparent";
+  root.style.cursor = "pointer";
   root.style.zIndex = prominent ? "4" : "1";
 
-  const size = prominent ? 22 : 14;
   const dot = document.createElement("span");
   dot.style.position = "absolute";
-  dot.style.left = "0";
-  dot.style.top = "0";
+  dot.style.left = "50%";
+  dot.style.top = "50%";
   dot.style.width = `${size}px`;
   dot.style.height = `${size}px`;
   dot.style.transform = "translate(-50%, -50%)";
@@ -851,8 +1131,8 @@ function namedMarkerElement(color: string, label: string, prominent: boolean) {
   const name = document.createElement("span");
   name.textContent = label;
   name.style.position = "absolute";
-  name.style.left = `${size / 2 + 2}px`;
-  name.style.top = "0";
+  name.style.left = `${size + 4}px`;
+  name.style.top = "50%";
   name.style.transform = "translateY(-50%)";
   name.style.maxWidth = prominent ? "200px" : "140px";
   name.style.overflow = "hidden";
@@ -882,6 +1162,27 @@ function applyLightPreset(map: MapboxMap, preset: LightPreset) {
   } catch {
     // Style may not be ready yet; style.load handler will retry.
   }
+}
+
+function fitOverlays(
+  map: MapboxMap,
+  mapboxgl: typeof import("mapbox-gl").default,
+  collection: OverlayCollection,
+  center: MapView["center"],
+  radiusMeters: number | undefined,
+) {
+  const bounds = new mapboxgl.LngLatBounds();
+  let hasPoint = false;
+  for (const feature of collection.features) {
+    if (feature.geometry && extendBounds(bounds, feature.geometry)) hasPoint = true;
+  }
+  if (radiusMeters) {
+    for (const [lng, lat] of circlePolygon(center, radiusMeters).geometry.coordinates[0]) {
+      bounds.extend([lng, lat]);
+      hasPoint = true;
+    }
+  }
+  if (hasPoint) map.fitBounds(bounds, { padding: 72, maxZoom: 14, duration: 800 });
 }
 
 function circlePolygon(center: MapView["center"], radiusMeters: number, steps = 64) {

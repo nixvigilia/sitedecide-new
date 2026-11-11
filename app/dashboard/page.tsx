@@ -158,7 +158,7 @@ function SupportSiteDecide() {
         rel="noopener noreferrer"
         target="_blank"
       >
-        Buy us a coffee
+        Buy me a coffee
       </a>
     </section>
   );

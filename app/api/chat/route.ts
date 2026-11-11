@@ -206,7 +206,7 @@ export async function POST(request: Request) {
   await saveChatMessages(chatId, [message]);
 
   const previousResearchSite = latestDemographicsResearch(previousMessages as SiteDecideUIMessage[])?.site ?? null;
-  const instructions = buildLocationAdviserInstructions(
+  const instructions = await buildLocationAdviserInstructions(
     mapView,
     activeBusinessCategory,
     lockedSite ? otherSiteDemographicsNote(previousResearchSite, lockedSite) : null,

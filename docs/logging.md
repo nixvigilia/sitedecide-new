@@ -79,7 +79,7 @@ commit;
 
 Later changes go through Monitoring → Access. That action refuses to remove the last administrator and writes `admin.role.grant` or `admin.role.revoke`. `requireAdmin()` reads the flag from the database on each request. It does not trust `user_metadata`.
 
-Monitoring pages live under `/admin/monitoring`. The edge proxy treats `/admin` as a signed-in area. Queries are paginated and filtered in SQL.
+Monitoring pages live under `/admin/monitoring`. The edge proxy treats `/admin` as a signed-in area. Queries are paginated and filtered in SQL. Displayed times and date filters use Philippine time (`Asia/Manila`, PHT, UTC+8). Stdout JSON `time` uses the same clock with an explicit `+08:00` offset. Rows stay `timestamptz` in the database.
 
 ## Retention
 

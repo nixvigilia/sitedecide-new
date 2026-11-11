@@ -4,7 +4,7 @@
  * general official-statistics search. The list only changes search order.
  */
 const COUNTRY_PUBLISHERS: Record<string, { national: string[]; secondary?: string[] }> = {
-  PH: { national: ["psa.gov.ph"], secondary: ["philatlas.com"] },
+  PH: { national: ["psa.gov.ph"] },
   US: { national: ["census.gov"] },
   GB: { national: ["ons.gov.uk"] },
   AU: { national: ["abs.gov.au"] },

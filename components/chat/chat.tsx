@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Composer } from "@/components/chat/composer";
@@ -21,7 +21,7 @@ import { findBusinessCategory } from "@/lib/map/categories";
 import type { IsoCountryCode } from "@/lib/map/countries";
 import { latestMapView } from "@/lib/map/from-messages";
 import { overlayOnLockedSite, placeSite, STARTER_MAP_VIEW, type MapView } from "@/lib/map/schema";
-import { withArticle } from "@/lib/utils";
+import { cn, withArticle } from "@/lib/utils";
 
 function setupDetail(
   siteLabel: string | null,
@@ -133,6 +133,25 @@ export function Chat({
   businessCategoryRef.current = businessCategory;
   const operatingModelRef = useRef(operatingModel);
   operatingModelRef.current = operatingModel;
+  const savedToolKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (savedToolKey.current === null) {
+      savedToolKey.current = toolKey;
+      return;
+    }
+    if (savedToolKey.current === toolKey) return;
+    savedToolKey.current = toolKey;
+    const id = persistedChatIdRef.current;
+    if (!id || !localView) return;
+    void saveChatMapSession({
+      chatId: id,
+      mapView: localView,
+      businessCategory: businessCategoryRef.current,
+      operatingModel: operatingModelRef.current,
+    }).then((result) => {
+      if (!result.ok) toast.error("Couldn't save the map.");
+    });
+  }, [toolKey, localView]);
   const chatReady =
     setupComplete && Boolean(siteLabel && searchCountry && businessCategory && (operatingModel || initialSiteLocked));
   const chatStarted = messages.length > 0;
@@ -176,7 +195,6 @@ export function Chat({
     setLocalView(nextView);
     persistMapSession(nextView, businessCategory);
     toast.success("Location saved.");
-    setIsMapOpen(true);
   }
 
   function handleProceedSetup() {
@@ -201,6 +219,7 @@ export function Chat({
       window.history.replaceState(null, "", `/dashboard/chat/${id}`);
     }
     clearError();
+    setIsMapOpen(false);
     void sendMessage(
       { text },
       { body: { chatId: id, mapView: localView, businessCategory, operatingModel } },
@@ -235,8 +254,44 @@ export function Chat({
   }, []);
 
   return (
-    <div className="flex h-full min-h-0 gap-2.5">
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)]">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_10px_35px_rgba(0,0,0,0.04)] lg:flex-row lg:gap-2.5 lg:overflow-visible lg:rounded-none lg:bg-transparent lg:shadow-none">
+      <div className="shrink-0 border-b border-[#e2e8f0] p-2 lg:hidden">
+        <div className="grid grid-cols-2 rounded-full bg-[#f1f5f9] p-1" role="tablist">
+          <button
+            aria-selected={!isMapOpen}
+            className={cn(
+              "inline-flex h-9 items-center justify-center gap-1.5 rounded-full text-[13px] leading-[18px] font-semibold",
+              !isMapOpen ? "bg-white text-[#0f172a] shadow-[0_4px_12px_rgba(15,23,42,0.08)]" : "text-[#64748b]",
+            )}
+            onClick={() => setIsMapOpen(false)}
+            role="tab"
+            type="button"
+          >
+            <span className="material-symbols-outlined text-[16px]">forum</span>
+            Chat
+          </button>
+          <button
+            aria-selected={isMapOpen}
+            className={cn(
+              "inline-flex h-9 items-center justify-center gap-1.5 rounded-full text-[13px] leading-[18px] font-semibold",
+              isMapOpen ? "bg-white text-[#0f172a] shadow-[0_4px_12px_rgba(15,23,42,0.08)]" : "text-[#64748b]",
+            )}
+            onClick={() => setIsMapOpen(true)}
+            role="tab"
+            type="button"
+          >
+            <span className="material-symbols-outlined text-[16px]">map</span>
+            Map
+          </button>
+        </div>
+      </div>
+
+      <section
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:rounded-[1.75rem] lg:bg-white lg:shadow-[0_10px_35px_rgba(0,0,0,0.04)]",
+          isMapOpen && "max-lg:hidden",
+        )}
+      >
         {messages.length === 0 ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
             <EmptyState
@@ -277,7 +332,7 @@ export function Chat({
           />
         )}
 
-        <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+        <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
           {error ? (
             <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-error/20 bg-error-container/50 px-3 py-2 text-xs text-on-error-container">
               <span>Something went wrong. Please try again.</span>
@@ -314,17 +369,9 @@ export function Chat({
                 onStop={stop}
                 placeholder={chatReady ? `Ask about ${siteLabel}` : "Set a site to start chatting"}
               />
-              <div className="mt-2 flex items-center justify-between px-2 text-[11px] leading-[14px] text-[#64748b]">
-                <span>AI can make mistakes. Verify important details on the ground.</span>
-                <button
-                  className="flex items-center gap-1 font-semibold text-[#0f172a] lg:hidden"
-                  onClick={() => setIsMapOpen((open) => !open)}
-                  type="button"
-                >
-                  <span className="material-symbols-outlined text-[14px]">map</span>
-                  {isMapOpen ? "Hide map" : "Show map"}
-                </button>
-              </div>
+              <p className="mt-2 px-2 text-[11px] leading-[14px] text-[#64748b]">
+                AI can make mistakes. Verify important details on the ground.
+              </p>
             </>
           )}
         </div>

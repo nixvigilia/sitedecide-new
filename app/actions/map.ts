@@ -7,6 +7,7 @@ import { findProfileSearchCountryCode } from "@/lib/data/user";
 import { readRequestContext } from "@/lib/logging/context";
 import { recordApp } from "@/lib/logging/record";
 import { formatMapboxCategoryLabel, resolveBusinessCategoryId } from "@/lib/map/categories";
+import { findBarangaysInCatchment } from "@/lib/data/barangay";
 import { coordinatesSchema, isochroneProfileSchema } from "@/lib/map/schema";
 import { getPoiProvider, type PoiPlace } from "@/lib/poi/provider";
 import { fetchIsochrone, type IsochroneFeatureCollection } from "@/lib/mapbox/isochrone";
@@ -284,6 +285,35 @@ export async function loadIsochrone(input: {
       error,
       actorId: user.id,
       metadata: { operation: "isochrone" },
+    });
+    return null;
+  }
+}
+
+const catchmentSchema = coordinatesSchema.extend({
+  radiusMeters: z.number().positive().max(50_000),
+});
+
+export async function loadBarangaysInCatchment(input: {
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+}) {
+  const user = await requireUser();
+  const parsed = catchmentSchema.safeParse(input);
+  if (!parsed.success) return null;
+  try {
+    return await findBarangaysInCatchment(
+      { latitude: parsed.data.latitude, longitude: parsed.data.longitude },
+      parsed.data.radiusMeters,
+    );
+  } catch (error) {
+    await recordApp({
+      level: "error",
+      service: "barangays",
+      error,
+      actorId: user.id,
+      metadata: { operation: "barangay-catchment" },
     });
     return null;
   }
