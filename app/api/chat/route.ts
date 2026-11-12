@@ -1,10 +1,9 @@
 import {
   convertToModelMessages,
-  createUIMessageStreamResponse,
   generateText,
   isStepCount,
+  readUIMessageStream,
   streamText,
-  toUIMessageStream,
   validateUIMessages,
 } from "ai";
 import { after } from "next/server";
@@ -48,7 +47,8 @@ import {
 import { recordApp, recordAudit, recordSecurity } from "@/lib/logging/record";
 import { toPublicErrorMessage } from "@/lib/security/public-error";
 
-export const maxDuration = 60;
+/** Demographics/tool-heavy first turns can run well past a minute before the model replies. */
+export const maxDuration = 300;
 
 const requestSchema = z.object({
   id: z.uuid(),
@@ -104,6 +104,7 @@ export async function POST(request: Request) {
 
   const { id: chatId, message, mapView: clientMapView, businessCategory, operatingModel } = parsed.data;
   const userText = message.parts.map((part) => part.text).join("\n").trim();
+  const userId = user.id;
 
   const since = new Date(Date.now() - CHAT_RATE_WINDOW_MS);
   const recentMessages = await countUserMessagesSince(user.id, since);
@@ -213,6 +214,28 @@ export async function POST(request: Request) {
     activeOperatingModel,
   );
 
+  const responseMessageId = crypto.randomUUID();
+  let assistantCompletionAudited = false;
+
+  /** Always upsert so a cancelled client stream cannot block a later, complete save. */
+  async function saveAssistantMessage(
+    responseMessage: SiteDecideUIMessage,
+    options?: { recordCompletion?: boolean },
+  ) {
+    await saveChatMessages(chatId, [responseMessage]);
+    await touchChatForUser(chatId, userId);
+    if (options?.recordCompletion && !assistantCompletionAudited) {
+      assistantCompletionAudited = true;
+      await recordAudit({
+        action: "chat.message.completed",
+        actorId: userId,
+        resourceType: "message",
+        resourceId: responseMessage.id,
+        metadata: { chatId },
+      });
+    }
+  }
+
   const result = streamText({
     model: getChatModel(),
     instructions,
@@ -227,41 +250,60 @@ export async function POST(request: Request) {
     },
   });
 
-  // Finish and persist the response even if the client disconnects.
-  void result.consumeStream();
+  const uiStreamOptions = {
+    originalMessages: messages,
+    generateMessageId: () => responseMessageId,
+  };
 
-  return createUIMessageStreamResponse({
-    stream: toUIMessageStream<typeof tools, SiteDecideUIMessage>({
-      stream: result.stream,
-      tools,
-      originalMessages: messages,
-      generateMessageId: () => crypto.randomUUID(),
-      onEnd: async ({ responseMessage }) => {
-        await saveChatMessages(chatId, [responseMessage]);
-        await touchChatForUser(chatId, user.id);
-        await recordAudit({
-          action: "chat.message.completed",
-          actorId: user.id,
-          resourceType: "message",
-          resourceId: responseMessage.id,
-          metadata: { chatId },
-        });
-      },
-      onError: (error) => {
-        void notifyAiBudgetIfNeeded(error, { chatId });
-        void recordApp({
-          level: "error",
-          service: "llm",
-          error,
-          actorId: user.id,
-          metadata: { provider: getAiChatProvider(), chatId },
-        });
-        return toPublicErrorMessage(
-          error,
-          "Something went wrong while generating a response. Please try again.",
-        );
-      },
-    }),
+  // Persist from a dedicated UI stream branch so replies survive client disconnect
+  // (refresh/navigation) in production, where response-stream onFinish may not run.
+  after(async () => {
+    try {
+      const uiStream = result.toUIMessageStream(uiStreamOptions);
+      let responseMessage: SiteDecideUIMessage | undefined;
+      for await (const snapshot of readUIMessageStream({ stream: uiStream })) {
+        responseMessage = snapshot as SiteDecideUIMessage;
+      }
+      if (responseMessage?.role === "assistant") {
+        await saveAssistantMessage(responseMessage, { recordCompletion: true });
+      }
+    } catch (error) {
+      void notifyAiBudgetIfNeeded(error, { chatId });
+      void recordApp({
+        level: "error",
+        service: "chat",
+        error,
+        actorId: userId,
+        metadata: { operation: "persist_assistant_message", chatId },
+      });
+    }
+  });
+
+  return result.toUIMessageStreamResponse({
+    ...uiStreamOptions,
+    // Demographics starters force a tool step before the reply; persist after each step so a
+    // long first turn still leaves a reloadable assistant message (tools and/or text).
+    onStepFinish: async ({ responseMessage }) => {
+      await saveAssistantMessage(responseMessage as SiteDecideUIMessage);
+    },
+    onFinish: async ({ responseMessage, isCancelled, outcome }) => {
+      const completed = outcome?.status === "completed" && !isCancelled;
+      await saveAssistantMessage(responseMessage as SiteDecideUIMessage, { recordCompletion: completed });
+    },
+    onError: (error) => {
+      void notifyAiBudgetIfNeeded(error, { chatId });
+      void recordApp({
+        level: "error",
+        service: "llm",
+        error,
+        actorId: user.id,
+        metadata: { provider: getAiChatProvider(), chatId },
+      });
+      return toPublicErrorMessage(
+        error,
+        "Something went wrong while generating a response. Please try again.",
+      );
+    },
   });
 }
 
