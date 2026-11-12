@@ -166,7 +166,11 @@ export function PeopleResearch({
             <span className="ml-1 text-xs font-medium text-outline">residents (summed barangay censuses)</span>
           </p>
           <p className="text-[11px] leading-snug text-outline">
-            {formatBarangayCatchmentLine(catchment)}
+            {formatBarangayCatchmentLine({
+              count: catchment.barangayCount,
+              population: catchment.populationSum,
+              censusYear: catchment.censusYear,
+            })}
           </p>
           <p className="text-[11px] text-outline">
             Income, FIES, and LGU class below refer to city, province, or region tables — not this circle total.
