@@ -196,6 +196,7 @@ export function createSiteDecideTools({
             purchase: operatingModel?.purchase ?? null,
             focus,
             actorId: userId,
+            catchmentRadiusMeters: lockedMap?.radiusMeters ?? null,
           });
           currentResearch = research;
           return research;

@@ -44,6 +44,7 @@ import {
 } from "@/lib/site-context/source-document";
 import { filterReachableUrls } from "@/lib/site-context/source-probe";
 import { normalizeText, type SourcePage } from "@/lib/site-context/source-page";
+import { findBarangaysInCatchment } from "@/lib/data/barangay";
 import { mergePhBarangayDemographics } from "@/lib/site-context/ph-census";
 import { fetchUsCensusDemographics, hasUsCensusKey } from "@/lib/site-context/us-census";
 
@@ -142,6 +143,8 @@ export type DemographicsResearchInput = {
   purchase?: import("@/lib/assessment/operating-model").PurchaseChannel | null;
   focus?: string;
   actorId?: string;
+  /** Straight-line map catchment when set (Philippines barangay sum). */
+  catchmentRadiusMeters?: number | null;
 };
 
 function emptyResult(
@@ -171,6 +174,20 @@ async function finalizeDemographicsResearch(
 ) {
   if (admin?.countryCode === "PH") {
     await mergePhBarangayDemographics(research, input.site, admin, input.site.label);
+    const radius = input.catchmentRadiusMeters;
+    if (radius != null && radius > 0) {
+      try {
+        const summary = await findBarangaysInCatchment(input.site, radius);
+        research.catchment = {
+          radiusMeters: radius,
+          censusYear: summary.censusYear,
+          barangayCount: summary.count,
+          populationSum: summary.population,
+        };
+      } catch {
+        // Catchment is optional context; bundled demographics still return.
+      }
+    }
   }
   return research;
 }
