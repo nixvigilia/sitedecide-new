@@ -110,6 +110,13 @@ export const researchGapSchema = z.object({
   note: z.string(),
 });
 
+export const demographicsCatchmentSchema = z.object({
+  radiusMeters: z.number().int().positive(),
+  censusYear: z.number().int(),
+  barangayCount: z.number().int().nonnegative(),
+  populationSum: z.number().int().nonnegative(),
+});
+
 export const demographicsResearchSchema = z.object({
   version: z.string(),
   site: z.object({ label: z.string(), latitude: z.number(), longitude: z.number() }),
@@ -124,6 +131,11 @@ export const demographicsResearchSchema = z.object({
   /** Classified gaps. Older saved research omits this and still parses. */
   gapDetails: z.array(researchGapSchema).optional(),
   sources: z.array(researchSourceSchema),
+  /**
+   * Map circle catchment (Philippine pins). Sum of whole-baranggay census populations whose
+   * centroids fall inside the radius — not the same as demographics findings geography.
+   */
+  catchment: demographicsCatchmentSchema.optional(),
 });
 
 export type ResearchEvidence = z.infer<typeof researchEvidenceSchema>;

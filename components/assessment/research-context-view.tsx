@@ -5,6 +5,9 @@ import type {
   ResearchGapKind,
   ResearchGeographyLevel,
 } from "@/lib/ai/schemas/research-finding";
+import { findingContextLine, findingMetricLabel, lguClassHeadline } from "@/lib/assessment/finding-display";
+import { formatDistance } from "@/lib/format";
+import { formatBarangayCatchmentLine } from "@/lib/map/barangays";
 import { cn } from "@/lib/utils";
 
 export const CATEGORY_LABEL: Record<DemographicCategory, string> = {
@@ -135,6 +138,8 @@ export function PeopleResearch({
     return [...named.entries()].map(([name, items]) => ({ level, name, items }));
   });
 
+  const catchment = research.catchment;
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -147,9 +152,27 @@ export function PeopleResearch({
           </span>
         ))}
         <span className="rounded bg-surface-container px-1.5 py-0.5 text-xs font-semibold text-outline">
-          Not catchment-level
+          Published geographies only
         </span>
       </div>
+
+      {catchment && catchment.barangayCount > 0 ? (
+        <section className="flex flex-col gap-1 rounded-lg border border-sky/25 bg-sky-container/30 p-2.5">
+          <h5 className="text-xs font-semibold tracking-wide text-primary uppercase">
+            Map catchment · {formatDistance(catchment.radiusMeters)}
+          </h5>
+          <p className="text-lg leading-tight font-semibold text-primary tabular-nums">
+            {catchment.populationSum.toLocaleString("en")}
+            <span className="ml-1 text-xs font-medium text-outline">residents (summed barangay censuses)</span>
+          </p>
+          <p className="text-[11px] leading-snug text-outline">
+            {formatBarangayCatchmentLine(catchment)}
+          </p>
+          <p className="text-[11px] text-outline">
+            Income, FIES, and LGU class below refer to city, province, or region tables — not this circle total.
+          </p>
+        </section>
+      ) : null}
 
       {findings.length === 0 ? (
         <p>No usable published figure was confirmed for this part of the research.</p>
@@ -165,13 +188,16 @@ export function PeopleResearch({
             {group.items.map((finding) => {
               const source = sourceById.get(finding.sourceIds[0]);
               const value = splitValue(finding.value, finding.unit);
+              const metricLabel = findingMetricLabel(finding);
+              const contextLine = findingContextLine(finding);
+              const lguClass = lguClassHeadline(finding);
               return (
                 <li
                   className="flex min-w-0 flex-col gap-1 rounded-lg border border-primary/8 bg-surface-container-lowest p-2.5"
                   key={finding.id}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-outline">{CATEGORY_LABEL[finding.category]}</span>
+                    <span className="text-xs font-semibold text-outline">{metricLabel}</span>
                     <span
                       className={cn(
                         "shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold",
@@ -181,7 +207,9 @@ export function PeopleResearch({
                       {EVIDENCE[finding.evidence].label}
                     </span>
                   </div>
-                  {value.headline ? (
+                  {lguClass ? (
+                    <p className="text-lg leading-tight font-semibold text-primary">{lguClass}</p>
+                  ) : value.headline ? (
                     <p className="text-lg leading-tight font-semibold text-primary tabular-nums">
                       {value.headline}
                       {value.caption ? (
@@ -191,6 +219,7 @@ export function PeopleResearch({
                   ) : (
                     <p className="font-semibold text-primary">{finding.finding}</p>
                   )}
+                  {contextLine ? <p className="text-[11px] leading-snug text-outline">{contextLine}</p> : null}
                   {value.headline && !compact ? <p className="text-sm text-slate">{finding.finding}</p> : null}
                   <p className="text-xs text-outline">
                     {source?.referenceYear ? `${source.referenceYear} · ` : ""}
