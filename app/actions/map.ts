@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { getSessionUser, requireUser } from "@/lib/auth";
 import { findProfileSearchCountryCode } from "@/lib/data/user";
 import { readRequestContext } from "@/lib/logging/context";
 import { recordApp } from "@/lib/logging/record";
@@ -11,26 +11,40 @@ import { findBarangaysInCatchment } from "@/lib/data/barangay";
 import { coordinatesSchema, isochroneProfileSchema } from "@/lib/map/schema";
 import { getPoiProvider, type PoiPlace } from "@/lib/poi/provider";
 import { fetchIsochrone, type IsochroneFeatureCollection } from "@/lib/mapbox/isochrone";
-import { geocodeAddress, geocodePlace, reverseGeocode, type GeocodeResult } from "@/lib/mapbox/search";
+import {
+  isGeocodedPlace,
+  type PlaceSearchHit,
+  type SearchBoxPlaceSuggestion,
+} from "@/lib/map/place-search-hit";
+import {
+  geocodeAddress,
+  retrieveSearchBoxPlace,
+  suggestSearchBox,
+  reverseGeocode,
+  type GeocodeResult,
+} from "@/lib/mapbox/search";
 import { normalizeCountryCode, type IsoCountryCode } from "@/lib/map/countries";
 import { allowPublicMapSearch } from "@/lib/security/public-search-limit";
 import { authorizePublicAddressSearch } from "@/lib/security/turnstile";
 import { getRedis } from "@/lib/upstash/redis";
 
 const SUGGEST_CACHE_TTL_SECONDS = 5 * 60;
-const suggestMemory = new Map<string, { at: number; places: GeocodeResult[]; source: "search" | "address" }>();
+const suggestMemory = new Map<
+  string,
+  { at: number; places: PlaceSearchHit[]; source: "search" | "address" }
+>();
 
 async function readSuggestCache(key: string) {
   const redis = getRedis();
   if (redis) {
-    return redis.get<{ places: GeocodeResult[]; source: "search" | "address" }>(`suggest:${key}`);
+    return redis.get<{ places: PlaceSearchHit[]; source: "search" | "address" }>(`suggest:${key}`);
   }
   const hit = suggestMemory.get(key);
   if (!hit || Date.now() - hit.at > SUGGEST_CACHE_TTL_SECONDS * 1000) return null;
   return hit;
 }
 
-async function writeSuggestCache(key: string, places: GeocodeResult[], source: "search" | "address") {
+async function writeSuggestCache(key: string, places: PlaceSearchHit[], source: "search" | "address") {
   const redis = getRedis();
   if (redis) {
     await redis.set(`suggest:${key}`, { places, source }, { ex: SUGGEST_CACHE_TTL_SECONDS });
@@ -51,14 +65,46 @@ function uniquePlaces(places: GeocodeResult[]) {
   });
 }
 
+function uniqueSearchHits(hits: PlaceSearchHit[]) {
+  const seen = new Set<string>();
+  return hits.filter((hit) => {
+    const key = isGeocodedPlace(hit)
+      ? `${hit.name}|${hit.latitude.toFixed(5)}|${hit.longitude.toFixed(5)}`
+      : `searchbox:${hit.mapboxId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function toSearchBoxHits(
+  sessionToken: string,
+  suggestions: { name: string; mapboxId: string }[],
+): SearchBoxPlaceSuggestion[] {
+  return suggestions.map((item) => ({
+    kind: "searchbox" as const,
+    name: item.name,
+    fullAddress: null,
+    mapboxId: item.mapboxId,
+    sessionToken,
+  }));
+}
+
 const searchPlacesSchema = z.object({
   query: z.string().trim().min(2).max(200),
   proximity: coordinatesSchema.optional(),
   country: z.string().trim().length(2).optional(),
+  sessionToken: z.string().uuid().optional(),
+});
+
+const resolveSearchBoxSchema = z.object({
+  mapboxId: z.string().trim().min(1).max(256),
+  sessionToken: z.string().uuid(),
+  fallbackName: z.string().trim().min(1).max(200),
 });
 
 export type SearchPlacesResult =
-  | { ok: true; places: GeocodeResult[]; source: "search" | "address" }
+  | { ok: true; places: PlaceSearchHit[]; source: "search" | "address" }
   | { ok: false; message: string; reason?: "rate_limited" | "challenge" };
 
 /**
@@ -73,9 +119,10 @@ export async function suggestAddresses(
   query: string,
   country?: string,
   turnstileToken?: string,
+  sessionToken?: string,
 ): Promise<SearchPlacesResult> {
   try {
-    const parsed = searchPlacesSchema.safeParse({ query, country });
+    const parsed = searchPlacesSchema.safeParse({ query, country, sessionToken });
     if (!parsed.success) {
       return { ok: false, message: "Enter at least two characters to search." };
     }
@@ -112,18 +159,23 @@ export async function suggestAddresses(
     }
 
     const narrowed = countryCode ?? undefined;
-    let places: GeocodeResult[] = [];
+    let hits: PlaceSearchHit[] = [];
     let source: "search" | "address" = "search";
     try {
-      places = await geocodePlace(parsed.data.query, { limit: 5, country: narrowed });
+      const { sessionToken: boxSession, suggestions } = await suggestSearchBox(parsed.data.query, {
+        limit: 5,
+        country: narrowed,
+        sessionToken: parsed.data.sessionToken,
+      });
+      hits = toSearchBoxHits(boxSession, suggestions);
     } catch {
-      places = [];
+      hits = [];
     }
-    if (places.length === 0) {
+    if (hits.length === 0) {
       source = "address";
-      places = await geocodeAddress(parsed.data.query, { limit: 5, country: narrowed });
+      hits = await geocodeAddress(parsed.data.query, { limit: 5, country: narrowed });
     }
-    const merged = uniquePlaces(places).slice(0, 8);
+    const merged = uniqueSearchHits(hits).slice(0, 8);
     try {
       await writeSuggestCache(cacheKey, merged, source);
     } catch {
@@ -148,6 +200,7 @@ export async function searchPlaces(
         query: string;
         proximity?: { latitude: number; longitude: number };
         country?: string;
+        sessionToken?: string;
       },
 ): Promise<SearchPlacesResult> {
   const user = await requireUser();
@@ -158,6 +211,9 @@ export async function searchPlaces(
   if (!parsed.success) {
     return { ok: false, message: "Enter at least two characters to search." };
   }
+  if (parsed.data.query.length < 3) {
+    return { ok: false, message: "Enter at least three characters to search." };
+  }
 
   const fromClient = parsed.data.country
     ? normalizeCountryCode(parsed.data.country)
@@ -166,13 +222,15 @@ export async function searchPlaces(
   const country: IsoCountryCode | undefined = fromClient ?? fromProfile ?? undefined;
 
   try {
-    const places = await geocodePlace(parsed.data.query, {
+    const { sessionToken: boxSession, suggestions } = await suggestSearchBox(parsed.data.query, {
       limit: 8,
       country,
       proximity: parsed.data.proximity,
+      sessionToken: parsed.data.sessionToken,
     });
-    if (places.length > 0) {
-      return { ok: true, places, source: "search" };
+    const hits = toSearchBoxHits(boxSession, suggestions);
+    if (hits.length > 0) {
+      return { ok: true, places: hits, source: "search" };
     }
 
     const addresses = await geocodeAddress(parsed.data.query, {
@@ -197,6 +255,43 @@ export async function searchPlaces(
           ? "Place search is not configured. The server Mapbox token needs Geocoding and Search Box access."
           : "Search failed. Try again in a moment.",
     };
+  }
+}
+
+/** Finish a Search Box session when the user picks a suggest row (one retrieve). */
+export async function resolveSearchBoxSuggestion(
+  mapboxId: string,
+  sessionToken: string,
+  fallbackName: string,
+  turnstileToken?: string,
+): Promise<{ ok: true; place: GeocodeResult } | { ok: false; message: string }> {
+  const parsed = resolveSearchBoxSchema.safeParse({ mapboxId, sessionToken, fallbackName });
+  if (!parsed.success) {
+    return { ok: false, message: "That suggestion is no longer valid. Search again." };
+  }
+
+  const user = await getSessionUser();
+  if (!user && !(await authorizePublicAddressSearch(turnstileToken))) {
+    return { ok: false, message: "Confirm you are not a robot, then search again." };
+  }
+
+  try {
+    const place = await retrieveSearchBoxPlace(
+      parsed.data.mapboxId,
+      parsed.data.sessionToken,
+      parsed.data.fallbackName,
+    );
+    if (!place) return { ok: false, message: "Could not load that place. Try another result." };
+    return { ok: true, place };
+  } catch (error) {
+    await recordApp({
+      level: "error",
+      service: "mapbox",
+      error,
+      actorId: user?.id,
+      metadata: { operation: "searchbox-retrieve" },
+    });
+    return { ok: false, message: "Could not load that place. Try another result." };
   }
 }
 

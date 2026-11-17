@@ -60,7 +60,67 @@ export type PlaceSearchOptions = {
   country?: string;
   limit?: number;
   proximity?: Coordinates;
+  /** Reuse one Mapbox Search Box session across suggest calls while the user types. */
+  sessionToken?: string;
 };
+
+function searchBoxSessionToken(options: PlaceSearchOptions) {
+  return options.sessionToken?.trim() || crypto.randomUUID();
+}
+
+export type SearchBoxSuggestHit = {
+  name: string;
+  mapboxId: string;
+};
+
+/** Search Box suggest only — one billable session step per call. */
+export async function suggestSearchBox(
+  query: string,
+  options: PlaceSearchOptions = {},
+): Promise<{ sessionToken: string; suggestions: SearchBoxSuggestHit[] }> {
+  const sessionToken = searchBoxSessionToken(options);
+  const limit = options.limit ?? 5;
+  const params: Record<string, string> = {
+    q: query,
+    limit: String(limit),
+    session_token: sessionToken,
+  };
+  if (options.country) params.country = options.country.toLowerCase();
+  if (options.proximity) {
+    params.proximity = `${options.proximity.longitude},${options.proximity.latitude}`;
+  }
+
+  const data = await mapboxGet<{ suggestions?: SearchBoxSuggestion[] }>(
+    "/search/searchbox/v1/suggest",
+    params,
+  );
+  const suggestions = (data.suggestions ?? [])
+    .filter((item) => item.mapbox_id)
+    .slice(0, limit)
+    .map((item) => ({
+      name: item.name?.trim() || query,
+      mapboxId: item.mapbox_id!,
+    }));
+  return { sessionToken, suggestions };
+}
+
+/** Search Box retrieve — ends the session when the user picks a suggestion. */
+export async function retrieveSearchBoxPlace(
+  mapboxId: string,
+  sessionToken: string,
+  fallbackName: string,
+): Promise<GeocodeResult | null> {
+  try {
+    const detail = await mapboxGet<{ features?: GeoJsonFeature[] }>(
+      `/search/searchbox/v1/retrieve/${encodeURIComponent(mapboxId)}`,
+      { session_token: sessionToken },
+    );
+    const feature = detail.features?.[0];
+    return feature ? toGeocodeResult(feature, fallbackName) : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function reverseGeocode(point: Coordinates): Promise<GeocodeResult | null> {
   const data = await mapboxGet<{ features: GeoJsonFeature[] }>("/search/geocode/v6/reverse", {
@@ -110,43 +170,18 @@ type SearchBoxSuggestion = {
 };
 
 /**
- * Search Box suggest, then retrieve. Suggest finds named places such as malls;
- * retrieve is what returns coordinates.
+ * Search Box suggest, then retrieve each hit. For server one-shots (preview, tools)
+ * where coordinates are needed immediately.
  */
 export async function geocodePlace(
   query: string,
   options: PlaceSearchOptions = {},
 ): Promise<GeocodeResult[]> {
-  const sessionToken = crypto.randomUUID();
-  const limit = options.limit ?? 5;
-  const params: Record<string, string> = {
-    q: query,
-    limit: String(limit),
-    session_token: sessionToken,
-  };
-  if (options.country) params.country = options.country.toLowerCase();
-  if (options.proximity) {
-    params.proximity = `${options.proximity.longitude},${options.proximity.latitude}`;
-  }
-
-  const data = await mapboxGet<{ suggestions?: SearchBoxSuggestion[] }>(
-    "/search/searchbox/v1/suggest",
-    params,
-  );
-  const suggestions = (data.suggestions ?? []).filter((item) => item.mapbox_id).slice(0, limit);
+  const { sessionToken, suggestions } = await suggestSearchBox(query, options);
   const retrieved = await Promise.all(
-    suggestions.map(async (suggestion) => {
-      try {
-        const detail = await mapboxGet<{ features?: GeoJsonFeature[] }>(
-          `/search/searchbox/v1/retrieve/${encodeURIComponent(suggestion.mapbox_id!)}`,
-          { session_token: sessionToken },
-        );
-        const feature = detail.features?.[0];
-        return feature ? toGeocodeResult(feature, suggestion.name || query) : null;
-      } catch {
-        return null;
-      }
-    }),
+    suggestions.map((suggestion) =>
+      retrieveSearchBoxPlace(suggestion.mapboxId, sessionToken, suggestion.name || query),
+    ),
   );
   return retrieved.filter((place): place is GeocodeResult => place != null);
 }
