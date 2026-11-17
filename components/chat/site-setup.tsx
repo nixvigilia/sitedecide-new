@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { searchPlaces } from "@/app/actions/map";
+import { resolveSearchBoxSuggestion, searchPlaces } from "@/app/actions/map";
 import { BusinessCategoryField } from "@/components/chat/business-category-field";
 import {
   PROMOTION_OPTIONS,
@@ -13,13 +13,13 @@ import {
 } from "@/lib/assessment/operating-model";
 import type { BusinessCategoryId } from "@/lib/map/categories";
 import { listCountryOptions, normalizeCountryCode, type IsoCountryCode } from "@/lib/map/countries";
+import { isGeocodedPlace, placeResultKey, type PlaceSearchHit } from "@/lib/map/place-search-hit";
 import type { Coordinates } from "@/lib/map/schema";
 import { cn } from "@/lib/utils";
 
-export type PlaceResult = Extract<
-  Awaited<ReturnType<typeof searchPlaces>>,
-  { ok: true }
->["places"][number];
+import type { GeocodeResult } from "@/lib/mapbox/search";
+
+export type PlaceResult = GeocodeResult;
 
 export type SiteSetupProps = {
   country: IsoCountryCode | null;
@@ -65,13 +65,15 @@ export function SiteSetup({
   const listId = useId();
   const countryOptions = useMemo(() => listCountryOptions(), []);
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<PlaceResult[]>([]);
+  const [results, setResults] = useState<PlaceSearchHit[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [matchKind, setMatchKind] = useState<"search" | "address" | null>(null);
   const timerRef = useRef<number | null>(null);
   const searchIdRef = useRef(0);
+  const mapboxSessionRef = useRef(crypto.randomUUID());
+  const [resolvingPlace, setResolvingPlace] = useState(false);
   const guided = variant === "guided";
 
   useEffect(() => {
@@ -88,12 +90,12 @@ export function SiteSetup({
     setQuery(value);
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     const trimmed = value.trim();
-    if (!country || trimmed.length < 2) {
+    if (!country || trimmed.length < 3) {
       setResults([]);
       setMatchKind(null);
       setIsSearching(false);
       setSearchError(null);
-      setIsOpen(Boolean(country) && trimmed.length >= 2);
+      setIsOpen(Boolean(country) && trimmed.length >= 3);
       return;
     }
 
@@ -101,7 +103,12 @@ export function SiteSetup({
     setIsOpen(true);
     timerRef.current = window.setTimeout(() => {
       const requestId = ++searchIdRef.current;
-      void searchPlaces({ query: trimmed, proximity, country: country ?? undefined })
+      void searchPlaces({
+        query: trimmed,
+        proximity,
+        country: country ?? undefined,
+        sessionToken: mapboxSessionRef.current,
+      })
         .then((response) => {
           if (searchIdRef.current !== requestId) return;
           if (!response.ok) {
@@ -123,10 +130,10 @@ export function SiteSetup({
         .finally(() => {
           if (searchIdRef.current === requestId) setIsSearching(false);
         });
-    }, 300);
+    }, 550);
   }
 
-  function choose(place: PlaceResult) {
+  function commitPlace(place: PlaceResult) {
     if (guided && onPlaceSelect) {
       onPlaceSelect(place);
       setQuery(place.fullAddress ?? place.name);
@@ -136,6 +143,25 @@ export function SiteSetup({
     }
     setResults([]);
     setIsOpen(false);
+    mapboxSessionRef.current = crypto.randomUUID();
+  }
+
+  function choose(hit: PlaceSearchHit) {
+    if (isGeocodedPlace(hit)) {
+      commitPlace(hit);
+      return;
+    }
+
+    setResolvingPlace(true);
+    setSearchError(null);
+    void resolveSearchBoxSuggestion(hit.mapboxId, hit.sessionToken, hit.name).then((response) => {
+      setResolvingPlace(false);
+      if (!response.ok) {
+        setSearchError(response.message);
+        return;
+      }
+      commitPlace(response.place);
+    });
   }
 
   useEffect(() => {
@@ -205,7 +231,7 @@ export function SiteSetup({
         role="combobox"
         value={query}
       />
-      {isOpen && country && query.trim().length >= 2 ? (
+      {isOpen && country && query.trim().length >= 3 ? (
           <ul
             className={cn(
               "absolute z-20 max-h-64 w-full overflow-y-auto rounded-lg border border-primary/10 bg-white py-1 text-sm shadow-level-2",
@@ -217,6 +243,7 @@ export function SiteSetup({
             {isSearching && results.length === 0 ? (
               <li className="px-3 py-2 text-xs text-outline">Searching…</li>
             ) : null}
+            {resolvingPlace ? <li className="px-3 py-2 text-xs text-outline">Loading place…</li> : null}
             {searchError ? <li className="px-3 py-2 text-xs text-on-error-container">{searchError}</li> : null}
             {!isSearching && !searchError && results.length === 0 ? (
               <li className="px-3 py-2 text-xs leading-relaxed text-outline">
@@ -228,16 +255,17 @@ export function SiteSetup({
                 Place search had no match. These are address matches — pick one to confirm.
               </li>
             ) : null}
-            {results.map((place) => (
-              <li aria-selected={false} key={`${place.latitude}-${place.longitude}-${place.name}`} role="option">
+            {results.map((place, index) => (
+              <li aria-selected={false} key={placeResultKey(place, index)} role="option">
                 <button
                   className="flex w-full flex-col px-3 py-2 text-left hover:bg-surface-container-low"
+                  disabled={resolvingPlace}
                   onClick={() => choose(place)}
                   onMouseDown={(event) => event.preventDefault()}
                   type="button"
                 >
                   <span className="font-semibold text-primary">{place.name}</span>
-                  {place.fullAddress ? (
+                  {isGeocodedPlace(place) && place.fullAddress ? (
                     <span className="truncate text-xs text-slate">{place.fullAddress}</span>
                   ) : null}
                 </button>

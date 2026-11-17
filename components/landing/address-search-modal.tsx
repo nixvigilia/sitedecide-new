@@ -4,10 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Script from "next/script";
 
-import { describeDroppedPin, suggestAddresses } from "@/app/actions/map";
+import { describeDroppedPin, resolveSearchBoxSuggestion, suggestAddresses } from "@/app/actions/map";
 import { AddressPinMap } from "@/components/landing/address-pin-map";
 import { countryCenter } from "@/lib/map/country-centers";
 import { normalizeCountryCode } from "@/lib/map/countries";
+import { isGeocodedPlace, placeResultKey, type PlaceSearchHit } from "@/lib/map/place-search-hit";
 
 export type AddressSelection = {
   name: string;
@@ -61,6 +62,7 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
   const timerRef = useRef<number | null>(null);
   const searchIdRef = useRef(0);
   const pinIdRef = useRef(0);
+  const mapboxSessionRef = useRef(crypto.randomUUID());
   const tokenRef = useRef<string | null>(null);
   const grantedRef = useRef(false);
   const widgetIdRef = useRef<TurnstileWidgetId | null>(null);
@@ -71,7 +73,7 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
   initialQueryRef.current = initialQuery;
   const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState(initialQuery);
-  const [suggestions, setSuggestions] = useState<AddressSelection[]>([]);
+  const [suggestions, setSuggestions] = useState<PlaceSearchHit[]>([]);
   const [status, setStatus] = useState<"idle" | "loading" | "results" | "empty" | "error">("idle");
   const [draft, setDraft] = useState<AddressSelection | null>(null);
   const [showMap, setShowMap] = useState(false);
@@ -90,6 +92,7 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
       widgetIdRef.current = null;
       return;
     }
+    mapboxSessionRef.current = crypto.randomUUID();
     setQuery(initialQueryRef.current);
     setSuggestions([]);
     setStatus("idle");
@@ -166,7 +169,12 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
     setNotice(null);
     timerRef.current = window.setTimeout(() => {
       const requestId = ++searchIdRef.current;
-      void suggestAddresses(trimmed, country ?? undefined, consumeChallengeToken())
+      void suggestAddresses(
+        trimmed,
+        country ?? undefined,
+        consumeChallengeToken(),
+        mapboxSessionRef.current,
+      )
         .then((response) => {
           if (searchIdRef.current !== requestId) return;
           if (!response.ok) {
@@ -189,15 +197,51 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
           setStatus("error");
           setShowMap(true);
         });
-    }, 450);
+    }, 700);
   }
 
-  function chooseSuggestion(place: AddressSelection) {
+  function applyResolved(place: AddressSelection) {
     setDraft(place);
     setQuery(placeLabel(place));
     setSuggestions([]);
     setStatus("idle");
     setShowMap(true);
+    mapboxSessionRef.current = crypto.randomUUID();
+  }
+
+  function chooseSuggestion(hit: PlaceSearchHit) {
+    if (isGeocodedPlace(hit)) {
+      applyResolved({
+        name: hit.name,
+        fullAddress: hit.fullAddress,
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+      });
+      return;
+    }
+
+    setSuggestions([]);
+    setStatus("loading");
+    setNotice(null);
+    void resolveSearchBoxSuggestion(
+      hit.mapboxId,
+      hit.sessionToken,
+      hit.name,
+      consumeChallengeToken(),
+    ).then((response) => {
+      if (!response.ok) {
+        setNotice(response.message);
+        setStatus("error");
+        return;
+      }
+      grantedRef.current = true;
+      applyResolved({
+        name: response.place.name,
+        fullAddress: response.place.fullAddress,
+        latitude: response.place.latitude,
+        longitude: response.place.longitude,
+      });
+    });
   }
 
   function pinOnMap(latitude: number, longitude: number) {
@@ -301,15 +345,19 @@ export function AddressSearchModal({ open, initialQuery, country, onClose, onCon
           {suggestions.length > 0 ? (
             <ul className="mt-3 max-h-48 overflow-y-auto rounded-2xl border border-[#475569] bg-[#1e293b]">
               {suggestions.map((suggestion, index) => (
-                <li className="border-b border-[#334155] last:border-b-0" key={`${suggestion.latitude}-${suggestion.longitude}-${index}`}>
+                <li className="border-b border-[#334155] last:border-b-0" key={placeResultKey(suggestion, index)}>
                   <button
                     className="w-full px-4 py-3 text-left hover:bg-[#334155]"
                     onClick={() => chooseSuggestion(suggestion)}
                     type="button"
                   >
                     <span className="block text-[14px] leading-[20px] text-[#f8fafc]">{suggestion.name}</span>
-                    {suggestion.fullAddress && suggestion.fullAddress !== suggestion.name ? (
-                      <span className="mt-0.5 block text-[12px] leading-[16px] text-[#94a3b8]">{suggestion.fullAddress}</span>
+                    {isGeocodedPlace(suggestion) &&
+                    suggestion.fullAddress &&
+                    suggestion.fullAddress !== suggestion.name ? (
+                      <span className="mt-0.5 block text-[12px] leading-[16px] text-[#94a3b8]">
+                        {suggestion.fullAddress}
+                      </span>
                     ) : null}
                   </button>
                 </li>
