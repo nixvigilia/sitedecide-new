@@ -4,6 +4,7 @@ import {
   canReuseDemographicsResearch,
   demographicsSourceForCountry,
   messageAsksForDemographics,
+  messageAsksToShowBarangays,
   otherSiteDemographicsNote,
 } from "@/lib/ai/research-from-messages";
 
@@ -13,6 +14,17 @@ describe("demographicsSourceForCountry", () => {
     expect(demographicsSourceForCountry("PH")).toBe("ph-bundled");
     expect(demographicsSourceForCountry("GB")).toBe("web");
     expect(demographicsSourceForCountry(null)).toBe("web");
+  });
+});
+
+describe("messageAsksToShowBarangays", () => {
+  it("matches a request to show barangays", () => {
+    expect(messageAsksToShowBarangays("show the brgys around this site")).toBe(true);
+    expect(messageAsksToShowBarangays("which barangays are within 1 km")).toBe(true);
+  });
+
+  it("does not match a population question that never asks to map them", () => {
+    expect(messageAsksToShowBarangays("what is the barangay population")).toBe(false);
   });
 });
 

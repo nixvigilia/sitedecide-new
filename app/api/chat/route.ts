@@ -16,6 +16,7 @@ import {
   latestDemographicsResearch,
   latestMarketResearch,
   messageAsksForDemographics,
+  messageAsksToShowBarangays,
   otherSiteDemographicsNote,
 } from "@/lib/ai/research-from-messages";
 import { titleWriterInstructions } from "@/lib/ai/agents/title-writer";
@@ -243,6 +244,9 @@ export async function POST(request: Request) {
     tools,
     stopWhen: isStepCount(12),
     prepareStep: ({ stepNumber }) => {
+      if (stepNumber === 0 && lockedSite && messageAsksToShowBarangays(userText)) {
+        return { toolChoice: { type: "tool", toolName: "showBarangays" } };
+      }
       if (stepNumber === 0 && lockedSite && messageAsksForDemographics(userText)) {
         return { toolChoice: { type: "tool", toolName: "researchDemographics" } };
       }

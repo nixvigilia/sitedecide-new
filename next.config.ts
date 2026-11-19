@@ -86,6 +86,9 @@ const MAG_ARAL_POST_SLUGS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   images: {
     qualities: [60, 75],
   },

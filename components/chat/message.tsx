@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { voteOnMessage } from "@/app/actions/chat";
 import { isToolPart, researchInMessage, ToolPartView } from "@/components/chat/tool-part";
 import { WorkingOnAnswerCard } from "@/components/chat/working-on-answer";
+import { stripLeakedToolMarkup } from "@/lib/ai/strip-leaked-tool-markup";
 import type { SiteDecideUIMessage } from "@/lib/ai/types";
 import type { MapView } from "@/lib/map/schema";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,8 @@ function MessageView({
             return null;
           }
           if (part.type === "text") {
+            const text = stripLeakedToolMarkup(part.text);
+            if (!text) return null;
             return (
               <Streamdown
                 className="text-sm leading-relaxed text-on-surface"
@@ -68,7 +71,7 @@ function MessageView({
                 isAnimating={isStreaming}
                 key={`${message.id}-text-${index}`}
               >
-                {part.text}
+                {text}
               </Streamdown>
             );
           }
