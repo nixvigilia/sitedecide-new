@@ -20,6 +20,7 @@ import {
   findAnalysesForComparison,
   findAnalysesNearPoint,
 } from "@/lib/data/analysis";
+import { findBarangaysInCatchment } from "@/lib/data/barangay";
 import { findProfileSearchCountryCode } from "@/lib/data/user";
 import { recordAudit } from "@/lib/logging/record";
 import { normalizeCountryCode } from "@/lib/map/countries";
@@ -286,9 +287,51 @@ export function createSiteDecideTools({
         }),
     }),
 
+    showBarangays: tool({
+      description:
+        "Draw a circle around the locked Philippine site and mark barangay centers from the stored map. Call this when the user asks to show, list, or map barangays. Do not geocode barangay names. The population is each whole barangay, not people inside the circle.",
+      inputSchema: z.object({
+        radiusMeters: z.number().int().min(200).max(5_000).default(1_000),
+      }),
+      execute: async ({ radiusMeters }) =>
+        runToolSafely("showBarangays", async () => {
+          if (!lockedSite) throw new Error("No site is locked.");
+          const center = { latitude: lockedSite.latitude, longitude: lockedSite.longitude };
+          const summary = await findBarangaysInCatchment(center, radiusMeters);
+          const marked = summary.barangays.slice(0, 40);
+          const mapView: MapView = {
+            title: "Barangays in the circle",
+            center,
+            zoom: radiusMeters <= 1_000 ? 14 : 13,
+            radiusMeters,
+            markers: marked.map((row) => ({
+              latitude: row.latitude,
+              longitude: row.longitude,
+              label: row.name,
+              kind: "poi" as const,
+              group: "Barangays",
+            })),
+          };
+          return {
+            radiusMeters,
+            censusYear: summary.censusYear,
+            count: summary.count,
+            population: summary.population,
+            shown: marked.length,
+            barangays: marked.map((row) => ({
+              name: row.name,
+              city: row.city,
+              population: row.population,
+              distanceMeters: Math.round(row.distanceMeters),
+            })),
+            mapView: lockedMap ? overlayOnLockedSite(lockedMap, mapView) : mapView,
+          };
+        }),
+    }),
+
     geocodePlace: tool({
       description:
-        "Look up a named place the user asks about. Do not use the result to move or replace the locked site pin.",
+        "Look up a named place the user asks about. Do not use it for barangays; call showBarangays. Do not use the result to move or replace the locked site pin.",
       inputSchema: z.object({
         query: z.string().trim().min(2).max(200),
         country: countrySchema,

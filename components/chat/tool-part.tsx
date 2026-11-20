@@ -32,6 +32,7 @@ const TOOL_LABELS: Record<ToolPart["type"], { icon: string; running: string }> =
   "tool-findNearbyPlaces": { icon: "storefront", running: "Scanning nearby places" },
   "tool-showChart": { icon: "bar_chart", running: "Preparing the chart" },
   "tool-showOnMap": { icon: "map", running: "Preparing the map" },
+  "tool-showBarangays": { icon: "map", running: "Placing barangays on the map" },
   "tool-compareSavedPlaces": { icon: "compare_arrows", running: "Comparing saved places" },
   "tool-findSavedAnalysesNearby": { icon: "bookmarks", running: "Checking your saved analyses" },
   "tool-saveAnalysis": { icon: "bookmark_add", running: "Saving the analysis" },
@@ -150,6 +151,16 @@ export function ToolPartView({ part, onShowMap, researchContext = null }: ToolPa
       return (
         <ToolCard icon={label.icon}>
           <ChartToolResult spec={part.output} />
+        </ToolCard>
+      );
+    case "tool-showBarangays":
+      return (
+        <ToolCard action={onShowMap ? () => onShowMap(part.output.mapView) : undefined} icon={label.icon}>
+          <span className="font-semibold text-primary">
+            {part.output.count === 0
+              ? "No barangay centers in this circle."
+              : `${part.output.count} barangay${part.output.count === 1 ? "" : "s"} in the circle`}
+          </span>
         </ToolCard>
       );
     case "tool-showOnMap":
