@@ -13,6 +13,8 @@ export function latestMapView(messages: SiteDecideUIMessage[]): MapView | null {
       switch (part.type) {
         case "tool-showOnMap":
           return part.output;
+        case "tool-showBarangays":
+          return part.output.mapView;
         case "tool-assessSite":
           return assessmentMapView(part.output);
         case "tool-saveAnalysis":

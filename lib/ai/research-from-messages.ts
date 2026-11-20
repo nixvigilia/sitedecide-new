@@ -21,6 +21,13 @@ export function messageAsksForDemographics(text: string) {
   return DEMOGRAPHICS_ASK.test(text);
 }
 
+const SHOW_BARANGAYS_ASK = /\b(brgys?|barangays?)\b/i;
+
+/** True when the user wants nearby barangays drawn from stored coordinates, not geocoded by name. */
+export function messageAsksToShowBarangays(text: string) {
+  return SHOW_BARANGAYS_ASK.test(text) && /\b(show|map|plot|list|nearby|around|within|inside)\b/i.test(text);
+}
+
 /** Warns when the newest research in the chat belongs to a different pin than the locked target location. */
 export function otherSiteDemographicsNote(
   previous: { label: string; latitude: number; longitude: number } | null,
